@@ -161,7 +161,6 @@ check_patches \
     'br-eth0 patch-localnet2-to-br-int patch-br-int-to-localnet2'
 
 # Delete the mapping and the ovn-bridge-mapping patch ports should go away.
-check ovn-appctl -t ovn-controller debug/ignore-startup-delay
 AT_CHECK([ovs-vsctl remove Open_vSwitch . external-ids ovn-bridge-mappings])
 check_bridge_mappings
 check_patches
@@ -1018,14 +1017,12 @@ as hv1
 check ovs-vsctl add-br br-phys
 check ovs-vsctl set open . external-ids:ovn-bridge-mappings=phys:br-phys
 ovn_attach n1 br-phys 192.168.0.1
-check ovn-appctl -t ovn-controller debug/ignore-startup-delay
 
 sim_add hv2
 as hv2
 check ovs-vsctl add-br br-phys
 check ovs-vsctl set open . external-ids:ovn-bridge-mappings=phys:br-phys
 ovn_attach n1 br-phys 192.168.0.2
-check ovn-appctl -t ovn-controller debug/ignore-startup-delay
 
 dnl Create the full topology with localnet ports, router,
 dnl gateway chassis, and bridged redirect.  Bind VIFs so the
