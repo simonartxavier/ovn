@@ -1,5 +1,8 @@
 OVN v24.09.4 - xx xxx xxxx
 --------------------------
+   - The ovn-controller option ovn-ofctrl-wait-before-clear is no longer
+     supported.  It will be ignored if used. ovn-controller will
+     automatically care about proper delay before clearing lflow.
    - Mark tunnel ports as transient (other_config:transient=true) when the
      local chassis is a member of an HA chassis group.
      Systems which invoke ovs-ctl --delete-transient-ports during OVS startup
