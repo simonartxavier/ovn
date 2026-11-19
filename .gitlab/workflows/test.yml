@@ -1,0 +1,144 @@
+# GitLab CI test jobs mirroring .github/workflows/test.yml.
+#
+# NOTE: Each build-linux job builds its own container image locally instead
+# of sharing one via artifacts, avoiding slow artifact transfers.
+#
+# Runner requirements:
+#   - Self-hosted runner using a libvirt custom executor
+#     (see README.redhat.md).
+
+# The build-linux entries below cover all GitHub Actions matrix entries.
+# Unit test ranges are merged into single jobs since the GitLab
+# runner VMs have more resources than GitHub runners.
+build-linux:
+  stage: test
+  needs: []
+  timeout: 3h
+  variables:
+    JOBS: "-j7"
+    IMAGE_NAME: "localhost/ovn-org/ovn-tests"
+
+  before_script:
+    - sudo dnf install -y make podman
+
+    # Install kernel modules for system tests.
+    - |
+      if echo "$TESTSUITE" | grep -q "^system-test"; then
+        sudo dnf -y install kernel-modules-$(uname -r) || true
+      fi
+
+    - git submodule update --init --recursive
+
+    # Build the container image locally.  Use sudo so the image is
+    # available to root (needed for system tests which run ci.sh
+    # under sudo).  Also tag it for the non-root user for non-system-test jobs.
+    - sudo make -C utilities/containers CONTAINER_CMD=podman fedora
+    - sudo podman tag ovn-org/ovn-tests:fedora ovn-org/ovn-tests
+    - sudo podman save ovn-org/ovn-tests | podman load
+
+  script:
+    - |
+      if echo "$TESTSUITE" | grep -q "^system-test"; then
+        sudo IMAGE_NAME="$IMAGE_NAME" JOBS="$JOBS" ./.ci/ci.sh --archive-logs
+      else
+        ./.ci/ci.sh --archive-logs
+      fi
+
+  artifacts:
+    paths:
+      - logs.tgz
+    when: on_failure
+    expire_in: 7 days
+
+  parallel:
+    matrix:
+      - CC: "gcc"
+        OPTS: "--disable-ssl"
+      - CC: "clang"
+        OPTS: "--disable-ssl"
+      - CC: "gcc"
+        TESTSUITE: "dist-test"
+      - CC: "gcc"
+        TESTSUITE: "test"
+        UNSTABLE: "unstable"
+      - CC: "clang"
+        TESTSUITE: "test"
+        SANITIZERS: "sanitizers"
+        UNSTABLE: "unstable"
+      - CC: "gcc"
+        TESTSUITE: "test"
+        LIBS: "-ljemalloc"
+        UNSTABLE: "unstable"
+      - CC: "gcc"
+        TESTSUITE: "system-test-dpdk"
+        DPDK: "dpdk"
+        TEST_RANGE: "-100"
+      - CC: "gcc"
+        TESTSUITE: "system-test-dpdk"
+        DPDK: "dpdk"
+        TEST_RANGE: "101-200"
+      - CC: "gcc"
+        TESTSUITE: "system-test-dpdk"
+        DPDK: "dpdk"
+        TEST_RANGE: "201-"
+        UNSTABLE: "unstable"
+      - CC: "gcc"
+        TESTSUITE: "system-test-userspace"
+        TEST_RANGE: "-100"
+      - CC: "gcc"
+        TESTSUITE: "system-test-userspace"
+        TEST_RANGE: "101-200"
+      - CC: "gcc"
+        TESTSUITE: "system-test-userspace"
+        TEST_RANGE: "201-"
+        UNSTABLE: "unstable"
+      - CC: "gcc"
+        TESTSUITE: "system-test"
+        TEST_RANGE: "-100"
+      - CC: "gcc"
+        TESTSUITE: "system-test"
+        TEST_RANGE: "101-200"
+      - CC: "gcc"
+        TESTSUITE: "system-test"
+        TEST_RANGE: "201-"
+        UNSTABLE: "unstable"
+      - CC: "clang"
+        TESTSUITE: "system-test"
+        SANITIZERS: "sanitizers"
+        TEST_RANGE: "-100"
+      - CC: "clang"
+        TESTSUITE: "system-test"
+        SANITIZERS: "sanitizers"
+        TEST_RANGE: "101-200"
+      - CC: "clang"
+        TESTSUITE: "system-test"
+        SANITIZERS: "sanitizers"
+        TEST_RANGE: "201-"
+        UNSTABLE: "unstable"
+      - ARCH: "x86"
+        CC: "gcc"
+        OPTS: "--disable-ssl"
+
+build-linux-rpm:
+  stage: test
+  needs: []
+  timeout: 30m
+
+  before_script:
+    - sudo dnf install -y dnf-plugins-core rpm-build
+    - git submodule update --init --recursive
+    - |
+      sed -e 's/@VERSION@/0.0.1/' rhel/ovn-fedora.spec.in \
+        > /tmp/ovn.spec
+      sudo dnf builddep -y /tmp/ovn.spec
+
+  script:
+    - (cd ovs && ./boot.sh && ./configure && make dist)
+    - ./boot.sh && ./configure && make dist
+    - make rpm-fedora
+
+  artifacts:
+    paths:
+      - rpm/rpmbuild/SRPMS/*.rpm
+      - rpm/rpmbuild/RPMS/*/*.rpm
+    expire_in: 14 days

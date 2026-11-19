@@ -1,0 +1,26 @@
+# Main GitLab CI/CD configuration for OVN.
+#
+# This is the GitLab equivalent of the GitHub Actions workflows in
+# .github/workflows/.  See README.redhat.md for details.
+
+include:
+  - local: '.gitlab/workflows/test.yml'
+
+stages:
+  - validate
+  - prepare-build
+  - test
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_PIPELINE_SOURCE == "api"
+
+default:
+  interruptible: true
+  tags:
+    - test-ovn-ci-runner

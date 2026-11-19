@@ -31,6 +31,7 @@ RUN dnf -y update \
         net-tools \
         nftables \
         nmap-ncat \
+        numactl-devel \
         openssl \
         openssl-devel \
         procps-ng \
