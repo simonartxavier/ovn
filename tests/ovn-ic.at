@@ -1585,6 +1585,87 @@ AT_CLEANUP
 ])
 
 OVN_FOR_EACH_NORTHD([
+AT_SETUP([ovn-ic -- incremental processing - learned route not duplicated - XXXX])
+
+# An en_route input handler may sync a transit switch and create learned NB
+# static routes in the current engine run's NB transaction.  Creating them uses
+# a partial (addvalue) set update, which the NB IDL does not reflect until the
+# transaction is committed - i.e. until the next engine run.  If another input
+# of the same engine run then cannot be handled incrementally, the engine
+# recomputes the node in that same run and, not seeing the routes just created,
+# used to create them a second time.  The duplicate was then invisible to the
+# "delete extra learned routes" pass (routes_learned de-duplicates its input),
+# so it stayed in NB forever, and a later withdrawal removed only one copy.
+#
+# Change both inputs in a single NB transaction so that they are guaranteed to
+# be processed in the same engine run.
+
+ovn_init_ic_db
+ovn-ic-nbctl ts-add ts1
+for i in 1 2; do
+    ovn_start az$i
+    ovn_as az$i
+    check ovn-ic-nbctl --wait=sb sync
+    check ovn-nbctl set nb_global . options:ic-route-adv=true
+    check ovn-nbctl set nb_global . options:ic-route-learn=true
+    check ovn-nbctl lr-add lr$i
+    check ovn-nbctl lrp-add lr$i lrp-lr$i-ts1 \
+        aa:aa:aa:aa:aa:0$i 169.254.100.$i/24
+    check ovn-nbctl lsp-add-router-port ts1 lsp-ts1-lr$i lrp-lr$i-ts1
+done
+
+# A src-ip route is never advertised, so deleting
+# it below cannot change anything in IC-SB: it must not make az1 re-sync the
+# transit switch, which would hide the duplicate from this test.
+ovn_as az1
+check ovn-nbctl --policy=src-ip lr-route-add lr1 10.22.1.0/24 169.254.0.2
+
+ovn_as az1
+check ovn-nbctl lr-route-add lr1 10.11.1.0/24 169.254.0.1
+ovn_as az2
+check ovn-nbctl lr-route-add lr2 10.11.2.0/24 169.254.0.1
+check ovn-ic-nbctl --wait=sb sync
+
+ovn_as az1
+OVS_WAIT_UNTIL([ovn-nbctl lr-route-list lr1 | grep -q "10.11.2.0/24.*learned"])
+
+# Stop learning the remote route so that it disappears from NB again.
+check ovn-nbctl set logical_router_port lrp-lr1-ts1 \
+    options:ic-route-deny-learn=10.11.2.0/24
+OVS_WAIT_WHILE([ovn-nbctl lr-route-list lr1 | grep -q "10.11.2.0/24.*learned"])
+
+# A single NB transaction with two en_route inputs:
+#  - the transit switch port options change (LRP input, handled first): its
+#    handler syncs ts1 and re-creates the learned route in this run's NB
+#    transaction;
+#  - the user src-ip route is deleted (static route input, handled after the
+#    LRP input): a deletion cannot be handled incrementally, so this handler
+#    forces a full recompute in the same engine run.  Since the route was never
+#    advertised, this transaction changes nothing in IC-SB, so no other engine
+#    run reconciles ts1 afterwards.
+check ovn-nbctl remove logical_router_port lrp-lr1-ts1 \
+    options ic-route-deny-learn -- lr-route-del lr1 10.22.1.0/24
+
+as az1
+
+# Wait for the engine run that processed the transaction.
+OVS_WAIT_UNTIL([ovn-nbctl lr-route-list lr1 | grep -q "10.11.2.0/24.*learned"])
+
+# Check that route is not duplicated.
+AT_CHECK([ovn-nbctl lr-route-list lr1 | grep -c "10.11.2.0/24.*learned"], [0], [1
+])
+
+# Withdraw the route in az2.  az1 must remove the learned route entirely.
+ovn_as az2 check ovn-nbctl lr-route-del lr2 10.11.2.0/24
+wait_row_count ic-sb:Route 0 ip_prefix=10.11.2.0/24
+OVS_WAIT_UNTIL([test "$(ovn-nbctl lr-route-list lr1 \
+| grep -c '10.11.2.0/24.*learned')" = 0])
+
+OVN_CLEANUP_IC([az1], [az2])
+AT_CLEANUP
+])
+
+OVN_FOR_EACH_NORTHD([
 AT_SETUP([ovn-ic -- port sync])
 
 ovn_init_ic_db

@@ -65,6 +65,113 @@ struct ic_router_info {
     struct hmap routes_learned;
 };
 
+/* A learned NB static route created during the current engine run.
+ * sync_learned_routes() creates these rows with a partial (addvalue) set
+ * update, which the local NB IDL copy does not reflect until the transaction
+ * is committed i.e. until the next engine run.
+ * A full recompute can still happen within the same engine run:
+ * engine_compute() recomputes the node when a later input handler
+ * returns EN_UNHANDLED.  Such a recompute would not see these rows on the
+ * router's static_routes column and would create them a second time.
+ * Remember them for the duration of the run, keyed by (router UUID, source
+ * IC-SB route UUID). */
+struct route_pending_learned {
+    struct hmap_node node;
+    struct uuid lr_uuid;
+    struct uuid isb_uuid;
+    const struct nbrec_logical_router_static_route *nb_route;
+};
+
+/* en_route tracked data.  'synced_ts' holds the transit switches already
+ * reconciled by route_sync_scope() during the current engine run, and
+ * 'pending_learned' the learned routes created during it. Because
+ * several en_route input handlers can fire in one iteration and each maps its
+ * change to a transit-switch scope, the same TS could be synced more than once
+ * per iteration.  A repeat sync is not only redundant - it duplicates learned
+ * routes: the NB static routes inserted by the first sync are not yet visible
+ * on the logical router's static_routes column within the same transaction, so
+ * sync_learned_routes() would re-insert them.  The engine clears this set at
+ * the start of every engine run (engine_init_run -> clear_tracked_data). */
+struct ed_type_route {
+    struct sset synced_ts;
+    struct hmap pending_learned;
+    /* Snapshot of the NB Global 'options' keys that gate route processing
+     * (the 'ic-route-*' set listed in route_nb_global_opt_keys), taken at the
+     * end of the last en_route_run().  The NB Global handler compares the live
+     * options against this snapshot so that churn on unrelated keys - such as
+     * ovn-northd's 'max_tunid'/'mac_prefix'/'northd_internal_version'
+     * bookkeeping - does not force a full route recompute.  Persistent across
+     * runs (not cleared by clear_tracked_data). */
+    struct smap nb_global_opts;
+};
+
+static uint32_t
+route_pending_hash(const struct uuid *lr_uuid, const struct uuid *isb_uuid)
+{
+    return uuid_hash(lr_uuid) ^ uuid_hash(isb_uuid);
+}
+
+static struct route_pending_learned *
+route_pending_find(struct ed_type_route *rt, const struct uuid *lr_uuid,
+                   const struct uuid *isb_uuid)
+{
+    struct route_pending_learned *e;
+
+    HMAP_FOR_EACH_WITH_HASH (e, node, route_pending_hash(lr_uuid, isb_uuid),
+                             &rt->pending_learned) {
+        if (uuid_equals(&e->lr_uuid, lr_uuid) &&
+            uuid_equals(&e->isb_uuid, isb_uuid)) {
+            return e;
+        }
+    }
+    return NULL;
+}
+
+static void
+route_pending_add(struct ed_type_route *rt, const struct uuid *lr_uuid,
+                  const struct uuid *isb_uuid,
+                  const struct nbrec_logical_router_static_route *nb_route)
+{
+    struct route_pending_learned *e = xmalloc(sizeof *e);
+
+    e->lr_uuid = *lr_uuid;
+    e->isb_uuid = *isb_uuid;
+    e->nb_route = nb_route;
+    hmap_insert(&rt->pending_learned, &e->node,
+                route_pending_hash(lr_uuid, isb_uuid));
+}
+
+static void
+route_pending_remove(struct ed_type_route *rt, const struct uuid *lr_uuid,
+                     const struct uuid *isb_uuid)
+{
+    struct route_pending_learned *e =
+        route_pending_find(rt, lr_uuid, isb_uuid);
+
+    if (e) {
+        hmap_remove(&rt->pending_learned, &e->node);
+        free(e);
+    }
+}
+
+/* Drops the learned routes remembered for the current engine run.  Called at
+ * the start of every engine run: by then the routes created by the previous
+ * run are visible in the NB IDL, as the server sends the monitor update
+ * before the transaction reply.  This must not be cleared by
+ * clear_tracked_data(), which the engine also calls before a full recompute
+ * that may happen in the same engine run as the handlers that created them. */
+void
+en_route_clear_run_data(void *data_)
+{
+    struct ed_type_route *rt = data_;
+    struct route_pending_learned *e;
+
+    HMAP_FOR_EACH_POP (e, node, &rt->pending_learned) {
+        free(e);
+    }
+}
+
+
 static const struct sbrec_datapath_binding *
 find_sb_dp_by_nb_uuid(struct ovsdb_idl_index *sbrec_datapath_binding,
                       const struct uuid *nb_uuid)
@@ -187,9 +294,24 @@ add_to_routes_learned(struct hmap *routes_learned,
     uint32_t hash = ic_route_hash(&prefix, plen, &nexthop, origin,
                                   nb_route->route_table, ic_route_uuid,
                                   override_connected);
-    if (ic_route_find(routes_learned, &prefix, plen, &nexthop, origin,
+    struct ic_route_info *found =
+        ic_route_find(routes_learned, &prefix, plen, &nexthop, origin,
                       nb_route->route_table, ic_route_uuid,
-                      override_connected, hash)) {
+                      override_connected, hash);
+    if (found) {
+        if (found->nb_route != nb_route) {
+            /* Two distinct NB rows carry the same learned-route key: one of
+             * them is a leftover duplicate, created by a version that could
+             * create a route twice (see 'route_pending_learned').  Keep the
+             * first one - the one this map keeps - and drop the extra. */
+            static struct vlog_rate_limit rl = VLOG_RATE_LIMIT_INIT(5, 1);
+            VLOG_WARN_RL(&rl, "Router %s: deleting duplicate learned route "
+                         "%s -> %s (rtb:%s, IC-SB route "UUID_FMT").",
+                         nb_lr->name, nb_route->ip_prefix, nb_route->nexthop,
+                         nb_route->route_table, UUID_ARGS(ic_route_uuid));
+            nbrec_logical_router_update_static_routes_delvalue(nb_lr,
+                                                               nb_route);
+        }
         /* Route was added to learned on previous iteration. */
         return true;
     }
@@ -1000,9 +1122,11 @@ static void
 sync_learned_routes(struct ic_context *ctx,
                     const struct icsbrec_availability_zone *runned_az,
                     struct ic_router_info *ic_lr,
-                    const struct sset *ts_scope)
+                    const struct sset *ts_scope,
+                    struct ed_type_route *rt)
 {
     ovs_assert(ctx->ovnnb_txn);
+
     const struct icsbrec_route *isb_route, *isb_route_key;
 
     const struct nbrec_nb_global *nb_global =
@@ -1130,6 +1254,12 @@ sync_learned_routes(struct ic_context *ctx,
             if (route_learned) {
                 hmap_remove(&ic_lr->routes_learned, &route_learned->node);
                 free(route_learned);
+            } else if (route_pending_find(rt, &ic_lr->lr->header_.uuid,
+                                          &isb_route->header_.uuid)) {
+                /* Created earlier in this engine run and still pending in the
+                 * NB transaction: not visible on the router's static_routes
+                 * column yet.  Do not create a second copy. */
+                continue;
             } else {
                 /* Create the missing route in NB. */
                 const struct nbrec_logical_router_static_route *nb_route =
@@ -1151,8 +1281,13 @@ sync_learned_routes(struct ic_context *ctx,
                     nbrec_logical_router_static_route_update_options_setkey(
                         nb_route, ROUTE_OVERRIDE_CONNECTED, "true");
                 }
+                VLOG_DBG("Adding route %s -> %s.",
+                         nb_route->ip_prefix,
+                         nb_route->nexthop);
                 nbrec_logical_router_update_static_routes_addvalue(ic_lr->lr,
                     nb_route);
+                route_pending_add(rt, &ic_lr->lr->header_.uuid,
+                                  &isb_route->header_.uuid, nb_route);
             }
         }
         icsbrec_route_index_destroy_row(isb_route_key);
@@ -1610,7 +1745,8 @@ delete_orphan_ic_routes(struct ic_context *ctx,
 static void
 route_sync_scope(struct ic_context *ctx,
                  const struct icsbrec_availability_zone *runned_az,
-                 const struct sset *ts_scope)
+                 const struct sset *ts_scope,
+                 struct ed_type_route *rt)
 {
     if (!ctx->ovnisb_unlocked_txn || !ctx->ovnnb_txn || !ctx->ovnsb_txn) {
         return;
@@ -1753,7 +1889,7 @@ route_sync_scope(struct ic_context *ctx,
     struct shash routes_ad_by_ts = SHASH_INITIALIZER(&routes_ad_by_ts);
     HMAP_FOR_EACH_SAFE (ic_lr, node, &ic_lrs) {
         collect_lr_routes(ctx, ic_lr, &routes_ad_by_ts, ts_scope);
-        sync_learned_routes(ctx, runned_az, ic_lr, ts_scope);
+        sync_learned_routes(ctx, runned_az, ic_lr, ts_scope, rt);
         vector_destroy(&ic_lr->isb_pbs);
         hmap_destroy(&ic_lr->routes_learned);
         hmap_remove(&ic_lrs, &ic_lr->node);
@@ -1771,9 +1907,10 @@ route_sync_scope(struct ic_context *ctx,
 
 static void
 route_run(struct ic_context *ctx,
-          const struct icsbrec_availability_zone *runned_az)
+          const struct icsbrec_availability_zone *runned_az,
+          struct ed_type_route *rt)
 {
-    route_sync_scope(ctx, runned_az, NULL);
+    route_sync_scope(ctx, runned_az, NULL, rt);
 }
 
 /* Builds 'lr_ts_map': a map from the canonical UUID string of each NB logical
@@ -1825,27 +1962,6 @@ route_lr_ts_map_destroy(struct shash *lr_ts_map)
     }
     shash_destroy(lr_ts_map);
 }
-
-/* en_route tracked data.  'synced_ts' holds the transit switches already
- * reconciled by route_sync_scope() during the current engine run.  Because
- * several en_route input handlers can fire in one iteration and each maps its
- * change to a transit-switch scope, the same TS could be synced more than once
- * per iteration.  A repeat sync is not only redundant - it duplicates learned
- * routes: the NB static routes inserted by the first sync are not yet visible
- * on the logical router's static_routes column within the same transaction, so
- * sync_learned_routes() would re-insert them.  The engine clears this set at
- * the start of every engine run (engine_init_run -> clear_tracked_data). */
-struct ed_type_route {
-    struct sset synced_ts;
-    /* Snapshot of the NB Global 'options' keys that gate route processing
-     * (the 'ic-route-*' set listed in route_nb_global_opt_keys), taken at the
-     * end of the last en_route_run().  The NB Global handler compares the live
-     * options against this snapshot so that churn on unrelated keys - such as
-     * ovn-northd's 'max_tunid'/'mac_prefix'/'northd_internal_version'
-     * bookkeeping - does not force a full route recompute.  Persistent across
-     * runs (not cleared by clear_tracked_data). */
-    struct smap nb_global_opts;
-};
 
 /* NB Global 'options' keys read by route processing (see route_need_advertise,
  * route_need_learn and prefix_is_deny_filtered in ovn-ic.c).  A change to any
@@ -1899,7 +2015,7 @@ en_route_run(const struct engine_context *eng_ctx,
         return EN_UNCHANGED;
     }
 
-    route_run(ctx, az->runned_az);
+    route_run(ctx, az->runned_az, data);
 
     /* Refresh the snapshot of route-relevant NB Global options so the
      * NB Global handler can detect a real gate change on the next iteration.
@@ -2065,7 +2181,7 @@ route_scope_finish(struct ic_context *ctx,
         SSET_FOR_EACH (ts_name, affected) {
             sset_add(&rt->synced_ts, ts_name);
         }
-        route_sync_scope(ctx, runned_az, affected);
+        route_sync_scope(ctx, runned_az, affected, rt);
         updated = true;
     }
     return updated ? EN_HANDLED_UPDATED : EN_HANDLED_UNCHANGED;
@@ -2448,7 +2564,8 @@ static bool
 route_remove_learned_nb_route(
     struct ic_context *ctx,
     const struct icsbrec_availability_zone *runned_az,
-    const struct icsbrec_route *isb_route)
+    const struct icsbrec_route *isb_route,
+    struct ed_type_route *rt)
 {
     char *uuid_s = xasprintf(UUID_FMT, UUID_ARGS(&isb_route->header_.uuid));
     bool removed = false;
@@ -2480,6 +2597,19 @@ route_remove_learned_nb_route(
         if (!lr) {
             continue;
         }
+        struct route_pending_learned *pending =
+            route_pending_find(rt, &lr_uuid, &isb_route->header_.uuid);
+        if (pending) {
+            /* Created earlier in this engine run: the row is inserted in the
+             * current NB transaction and is not visible on 'lr' yet, so
+             * delete it through the pointer kept for it. */
+            nbrec_logical_router_update_static_routes_delvalue(
+                lr, pending->nb_route);
+            route_pending_remove(rt, &lr_uuid, &isb_route->header_.uuid);
+            removed = true;
+            continue;
+        }
+
         for (size_t i = 0; i < lr->n_static_routes; i++) {
             const struct nbrec_logical_router_static_route *sr =
                 lr->static_routes[i];
@@ -2504,6 +2634,7 @@ enum engine_input_handler_result
 route_icsb_route_handler(const struct engine_context *eng_ctx,
                          struct engine_node *node, void *data)
 {
+    struct ed_type_route *rt = data;
     const struct icsbrec_availability_zone *runned_az;
     struct ic_context *ctx = route_handler_ctx(
         node, &runned_az, eng_ctx->client_ctx);
@@ -2532,7 +2663,8 @@ route_icsb_route_handler(const struct engine_context *eng_ctx,
                     sset_destroy(&affected);
                     return EN_UNHANDLED;
                 }
-                if (route_remove_learned_nb_route(ctx, runned_az, isb_route)) {
+                if (route_remove_learned_nb_route(ctx, runned_az, isb_route,
+                    rt)) {
                     updated = true;
                 }
             }
@@ -2769,6 +2901,7 @@ en_route_init(struct engine_node *node OVS_UNUSED,
 {
     struct ed_type_route *data = xzalloc(sizeof *data);
     sset_init(&data->synced_ts);
+    hmap_init(&data->pending_learned);
     smap_init(&data->nb_global_opts);
     return data;
 }
@@ -2784,6 +2917,8 @@ void
 en_route_cleanup(void *data_)
 {
     struct ed_type_route *data = data_;
+    en_route_clear_run_data(data);
     sset_destroy(&data->synced_ts);
+    hmap_destroy(&data->pending_learned);
     smap_destroy(&data->nb_global_opts);
 }
