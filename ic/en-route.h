@@ -21,6 +21,7 @@ enum engine_node_state en_route_run(const struct engine_context *eng_ctx,
                                     struct engine_node *node, void *data);
 void *en_route_init(struct engine_node *node, struct engine_arg *arg);
 void en_route_clear_tracked_data(void *data);
+void en_route_clear_run_data(void *data);
 void en_route_cleanup(void *data);
 
 enum engine_input_handler_result
