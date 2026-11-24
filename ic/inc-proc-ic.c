@@ -185,7 +185,7 @@ static ENGINE_NODE(ts);
 static ENGINE_NODE(tr);
 static ENGINE_NODE(tunnel_key);
 static ENGINE_NODE(port_binding, CLEAR_TRACKED_DATA);
-static ENGINE_NODE(route, CLEAR_TRACKED_DATA);
+static ENGINE_NODE(route, CLEAR_TRACKED_DATA, CLEAR_RUN_DATA);
 static ENGINE_NODE(service_monitor);
 static ENGINE_NODE(address_set);
 static ENGINE_NODE(ic);
