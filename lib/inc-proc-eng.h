@@ -273,6 +273,15 @@ struct engine_node {
      * engine 'data'. It may be NULL. */
     void (*clear_tracked_data)(void *tracked_data);
 
+    /* Method to clear up data maintained by the engine node in the engine
+     * 'data' that is only valid for the duration of one engine run (e.g.,
+     * a record of what the node wrote to the database in this run, which is
+     * not yet visible in the IDL).  Unlike clear_tracked_data(), which the
+     * engine also invokes before a full recompute, this is invoked only at
+     * the start of a new engine run, so a node can keep such data across a
+     * recompute that happens in the same run. It may be NULL. */
+    void (*clear_run_data)(void *run_data);
+
     /* Method used to dump info about node input compute failues. It may be
      * NULL.
      */
@@ -450,6 +459,9 @@ void engine_ovsdb_node_add_index(struct engine_node *, const char *name,
 
 #define CLEAR_TRACKED_DATA(NAME) \
     .clear_tracked_data = en_##NAME##_clear_tracked_data
+
+#define CLEAR_RUN_DATA(NAME) \
+    .clear_run_data = en_##NAME##_clear_run_data
 
 #define IS_VALID(NAME) \
     .is_valid = en_##NAME##_is_valid

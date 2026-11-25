@@ -652,6 +652,9 @@ engine_init_run(struct engine *e)
     VECTOR_FOR_EACH (&e->nodes, node) {
         engine_set_node_state(node, EN_STALE, "engine_init_run");
 
+        if (node->clear_run_data) {
+            node->clear_run_data(node->data);
+        }
         if (node->clear_tracked_data) {
             node->clear_tracked_data(node->data);
         }
