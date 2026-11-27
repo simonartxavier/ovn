@@ -11,9 +11,15 @@ stages:
   - prepare-build
   - test
 
+variables:
+  WORKFLOW_REF: $CI_COMMIT_REF_NAME
+
 workflow:
+  name: "OVN - ${WORKFLOW_REF}"
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_PROJECT_PATH == "ovn/ovn"
+      variables:
+        WORKFLOW_REF: "MR !${CI_MERGE_REQUEST_IID} (${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME})"
     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
       when: never
     - if: $CI_PROJECT_PATH != "ovn/ovn"
