@@ -1575,7 +1575,8 @@ check multinode_nbctl --wait=hv sync
 start_tcpdump() {
     echo "$(date +%H:%M:%S.%03N) Starting tcpdump"
     M_START_TCPDUMP([ovn-chassis-1], [-neei hv1-vif1-p], [ch1])
-    M_START_TCPDUMP([ovn-chassis-2], [-neei eth2], [ch2])
+    M_START_TCPDUMP([ovn-chassis-2], [-neei hv2-vif1-p], [ch2])
+    M_START_TCPDUMP([ovn-chassis-3], [-neei eth2], [ch3])
     M_START_TCPDUMP([ovn-gw-1], [-neei eth2], [gw1])
     M_START_TCPDUMP([ovn-gw-1], [-neei eth2 -Q out], [gw1_out])
     M_START_TCPDUMP([ovn-gw-2], [-neei eth2], [gw2])
