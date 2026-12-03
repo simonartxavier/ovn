@@ -22,8 +22,10 @@ m4_define([OVS_TRAFFIC_VSWITCHD_START],
               [modprobe mod && on_exit 'modprobe -r mod' || echo "Module mod not loaded."
               ])
    on_exit 'ovs-dpctl show | grep ovs-system && ovs-dpctl del-dp ovs-system'
-   on_exit 'test -e $OVS_RUNDIR/ovs-vswitchd.pid && ovs-appctl dpctl/flush-conntrack'
    _OVS_VSWITCHD_START([])
+   # Do 'on_exit ovs-appctl ...' after 'on_exit kill_ovs_vswitchd' (from _OVS_VSWITCHD_START)
+   # so it is executed before.
+   on_exit 'test -e $OVS_RUNDIR/ovs-vswitchd.pid && ovs-appctl dpctl/flush-conntrack'
    dnl Add bridges, ports, etc.
    AT_CHECK([ovs-vsctl -- _ADD_BR([br0]) -- $1 m4_if([$2], [], [], [| uuidfilt])], [0], [$2])
    if test OVN_MONITOR_ALL = yes; then
@@ -63,9 +65,13 @@ m4_define([CONFIGURE_VETH_OFFLOADS],
 # Perform requirements checks for running conntrack tests, and flush the
 # kernel conntrack tables when the test is finished.
 #
+# nf_conntrack_ipv[46] are old names in kernels before 4.18.  These will
+# fail on newer kernels, while nf_conntrack will fail on older ones.  But
+# these failures do not affect the test execution.
+#
 m4_define([CHECK_CONNTRACK],
-     m4_foreach([mod], [[nf_conntrack_ipv4], [nf_conntrack_ipv6], [nf_nat_ftp],
-                        [nf_nat_tftp]],
+     m4_foreach([mod], [[nf_conntrack_ipv4], [nf_conntrack_ipv6],
+                        [nf_conntrack], [nf_conntrack_netlink]],
                 [modprobe mod && on_exit 'modprobe -r mod' || echo "Module mod not loaded."
                 ])
      sysctl -w net.netfilter.nf_conntrack_helper=0
@@ -75,9 +81,13 @@ m4_define([CHECK_CONNTRACK],
 # CHECK_CONNTRACK_ALG()
 #
 # Perform requirements checks for running conntrack ALG tests. The kernel
-# supports ALG, so no check is needed.
+# supports ALG, so no check is needed.  But we need to load the modules.
 #
-m4_define([CHECK_CONNTRACK_ALG])
+m4_define([CHECK_CONNTRACK_ALG],
+     m4_foreach([mod], [[nf_nat_ftp], [nf_nat_tftp]],
+                [modprobe mod && on_exit 'modprobe -r mod' || echo "Module mod not loaded."
+                ])
+)
 
 # CHECK_CONNTRACK_LOCAL_STACK()
 #

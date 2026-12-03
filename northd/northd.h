@@ -192,8 +192,6 @@ struct route_policy {
     const struct nbrec_logical_router_policy *rule;
     size_t n_valid_nexthops;
     char **valid_nexthops;
-    const struct nbrec_logical_router *nbr;
-    bool stale;
     uint32_t chain_id;
     uint32_t jump_chain_id;
 };
@@ -393,9 +391,13 @@ struct ovn_datapath {
 
     /* Logical switch data. */
     struct vector router_ports; /* Vector of struct ovn_port *. */
-
+    struct vector switch_ports; /* Vector of struct ovn_port * of
+                                 * type 'switch'. */
     struct hmap port_tnlids;
     uint32_t port_key_hint;
+
+    bool port_key_conflict; /* True if a port's requested-tnl-key could
+                              * not be assigned due to a conflict. */
 
     bool has_unknown;
     bool has_vtep_lports;
@@ -468,6 +470,12 @@ ovn_datapath_is_stale(const struct ovn_datapath *od)
 {
     return !od->nbr && !od->nbs;
 };
+
+static inline bool
+ls_has_localnet_port(const struct ovn_datapath *od)
+{
+    return !vector_is_empty(&od->localnet_ports);
+}
 
 /* Pipeline stages. */
 /* Returns an "enum ovn_stage" built from the arguments.
@@ -570,6 +578,8 @@ enum ovn_stage {
     PIPELINE_STAGE(ROUTER, IN,  GW_REDIRECT,     25, "lr_in_gw_redirect")     \
     PIPELINE_STAGE(ROUTER, IN,  NETWORK_ID,      26, "lr_in_network_id")      \
     PIPELINE_STAGE(ROUTER, IN,  ARP_REQUEST,     27, "lr_in_arp_request")     \
+    PIPELINE_STAGE(ROUTER, IN,  ECMP_STATEFUL_EGR, 28,                        \
+                                "lr_in_ecmp_stateful_egr")                    \
                                                                       \
     /* Logical router egress stages. */                               \
     PIPELINE_STAGE(ROUTER, OUT, CHECK_DNAT_LOCAL,   0,                       \
@@ -678,8 +688,8 @@ struct ovn_port {
                                           * beginning of 'lsp_addrs' extracted
                                           * directly from LSP 'addresses'. */
 
-    struct lport_addresses *ps_addrs;   /* Port security addresses. */
-    unsigned int n_ps_addrs;
+    /* LSP has at least one valid MAC address in the port security column. */
+    bool lsp_has_port_sec;
 
     bool lsp_can_be_inc_processed; /* If it can be incrementally processed when
                                       the port changes. */
@@ -813,8 +823,8 @@ struct parsed_route {
 
 struct parsed_route *parsed_route_clone(const struct parsed_route *);
 struct parsed_route *parsed_route_lookup_by_source(
-    const struct ovn_datapath *od, enum route_source source,
-    const struct ovsdb_idl_row *source_hint, const struct hmap *routes);
+    enum route_source source, const struct ovsdb_idl_row *source_hint,
+    const struct hmap *routes);
 size_t parsed_route_hash(const struct parsed_route *);
 void parsed_route_free(struct parsed_route *);
 

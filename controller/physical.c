@@ -1416,7 +1416,7 @@ determine_if_pkt_too_big(struct ovn_desired_flow_table *flow_table,
  * action for this flow in the future.
  */
 static void
-reply_imcp_error_if_pkt_too_big(struct ovn_desired_flow_table *flow_table,
+reply_icmp_error_if_pkt_too_big(struct ovn_desired_flow_table *flow_table,
                                 const struct sbrec_port_binding *binding,
                                 const struct sbrec_port_binding *mcp,
                                 uint16_t mtu, bool is_ipv6, int direction)
@@ -1583,13 +1583,13 @@ handle_pkt_too_big_for_ip_version(struct ovn_desired_flow_table *flow_table,
     /* ingress */
     determine_if_pkt_too_big(flow_table, binding, mcp, mtu, is_ipv6,
                              MFF_LOG_INPORT);
-    reply_imcp_error_if_pkt_too_big(flow_table, binding, mcp, mtu, is_ipv6,
+    reply_icmp_error_if_pkt_too_big(flow_table, binding, mcp, mtu, is_ipv6,
                                     MFF_LOG_INPORT);
 
     /* egress */
     determine_if_pkt_too_big(flow_table, binding, mcp, mtu, is_ipv6,
                              MFF_LOG_OUTPORT);
-    reply_imcp_error_if_pkt_too_big(flow_table, binding, mcp, mtu, is_ipv6,
+    reply_icmp_error_if_pkt_too_big(flow_table, binding, mcp, mtu, is_ipv6,
                                     MFF_LOG_OUTPORT);
 }
 
@@ -2485,6 +2485,9 @@ physical_eval_remote_chassis_flows(const struct physical_ctx *ctx,
 
     ofpbuf_clear(egress_ofpacts);
 
+    /* For egress flooding, we only need one tunnel per remote chassis.
+     * Using chassis_tunnel_find() which returns the first tunnel is sufficient
+     * since we just need to reach the remote chassis once per flood. */
     const struct sbrec_chassis *chassis;
     SBREC_CHASSIS_TABLE_FOR_EACH (chassis, ctx->chassis_table) {
         if (!smap_get_bool(&chassis->other_config, "is-remote", false)) {
@@ -2512,7 +2515,46 @@ physical_eval_remote_chassis_flows(const struct physical_ctx *ctx,
 
         ofpact_put_OUTPUT(egress_ofpacts)->port = tun->ofport;
         prev = tun;
+    }
 
+    if (egress_ofpacts->size > 0) {
+        match_init_catchall(&match);
+        /* Match if the packet wasn't already received from tunnel.
+         * This prevents from looping it back to the tunnel again. */
+        match_set_reg_masked(&match, MFF_LOG_FLAGS - MFF_REG0, 0,
+                             MLF_RX_FROM_TUNNEL);
+        ofctrl_add_flow(flow_table, OFTABLE_FLOOD_REMOTE_CHASSIS, 100, 0,
+                        &match, egress_ofpacts, hc_uuid);
+    }
+
+    /* For ingress, we need to handle ALL tunnels to remote chassis because
+     * ARP replies and ND NA responses could arrive on any tunnel.  A remote
+     * chassis may have multiple tunnels (e.g., multiple encap IPs). */
+    struct chassis_tunnel *tun;
+    HMAP_FOR_EACH (tun, hmap_node, ctx->chassis_tunnels) {
+        /* Do not create flows for Geneve if the TLV negotiation is not
+         * finished.
+         */
+        if (tun->type == GENEVE && !ctx->mff_ovn_geneve) {
+            continue;
+        }
+
+        char *chassis_name = NULL;
+        if (!encaps_tunnel_id_parse(tun->chassis_id, &chassis_name,
+                                    NULL, NULL)) {
+            continue;
+        }
+
+        /* Look up the chassis record and check if it's a remote chassis. */
+        const struct sbrec_chassis *remote_chassis =
+            chassis_lookup_by_name(ctx->sbrec_chassis_by_name, chassis_name);
+        free(chassis_name);
+
+        if (!remote_chassis ||
+            !smap_get_bool(&remote_chassis->other_config,
+                           "is-remote", false)) {
+            continue;
+        }
 
         ofpbuf_clear(&ingress_ofpacts);
         put_load(1, MFF_LOG_FLAGS, MLF_RX_FROM_TUNNEL_BIT, 1,
@@ -2534,7 +2576,7 @@ physical_eval_remote_chassis_flows(const struct physical_ctx *ctx,
                                         ctx->mff_ovn_geneve);
 
         ofctrl_add_flow(flow_table, OFTABLE_PHY_TO_LOG, 120,
-                        chassis->header_.uuid.parts[0],
+                        remote_chassis->header_.uuid.parts[0],
                         &match, &ingress_ofpacts, hc_uuid);
 
         /* Add match on ND NA coming from remote chassis. */
@@ -2548,18 +2590,8 @@ physical_eval_remote_chassis_flows(const struct physical_ctx *ctx,
                                         ctx->mff_ovn_geneve);
 
         ofctrl_add_flow(flow_table, OFTABLE_PHY_TO_LOG, 120,
-                        chassis->header_.uuid.parts[0],
+                        remote_chassis->header_.uuid.parts[0],
                         &match, &ingress_ofpacts, hc_uuid);
-    }
-
-    if (egress_ofpacts->size > 0) {
-        match_init_catchall(&match);
-        /* Match if the packet wasn't already received from tunnel.
-         * This prevents from looping it back to the tunnel again. */
-        match_set_reg_masked(&match, MFF_LOG_FLAGS - MFF_REG0, 0,
-                             MLF_RX_FROM_TUNNEL);
-        ofctrl_add_flow(flow_table, OFTABLE_FLOOD_REMOTE_CHASSIS, 100, 0,
-                        &match, egress_ofpacts, hc_uuid);
     }
 
     ofpbuf_uninit(&ingress_ofpacts);
@@ -2783,6 +2815,24 @@ physical_handle_flows_for_lport(const struct sbrec_port_binding *pb,
             physical_eval_port_binding(p_ctx, ldp->localnet_port,
                                        get_lport_type(ldp->localnet_port),
                                        flow_table);
+        }
+    }
+
+    /* Chassisredirect ports on peer router datapaths may have bridged
+     * redirect flows that depend on this localnet port
+     * (put_remote_port_redirect_bridged() calls get_localnet_port()).
+     * Re-evaluate those CR ports. */
+    if (type == LP_LOCALNET && !removed && ldp) {
+        const struct peer_ports *pp;
+        VECTOR_FOR_EACH_PTR (&ldp->peer_ports, pp) {
+            const struct sbrec_port_binding *cr_pb =
+                lport_get_cr_port(p_ctx->sbrec_port_binding_by_name,
+                                  pp->remote, NULL);
+            if (cr_pb) {
+                ofctrl_remove_flows(flow_table, &cr_pb->header_.uuid);
+                physical_eval_port_binding(p_ctx, cr_pb, LP_CHASSISREDIRECT,
+                                           flow_table);
+            }
         }
     }
 

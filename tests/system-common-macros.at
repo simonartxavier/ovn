@@ -42,7 +42,10 @@ m4_define([NS_CHECK_EXEC],
 #
 # Expands into the proper ovs-vsctl commands to create a bridge with the
 # appropriate type, and allows additional arguments to be passed.
-m4_define([ADD_BR], [ovs-vsctl _ADD_BR([$1]) -- $2])
+# A stable datapath-id derived from the bridge name is set.
+m4_define([ADD_BR],
+  [dpid=$(printf '%016x' $(echo '$1' | cksum | cut -d ' ' -f1))
+   ovs-vsctl _ADD_BR([$1]) -- set Bridge $1 other-config:datapath-id="$dpid" -- $2])
 
 # ADD_VETH([port], [namespace], [ovs-br], [ip_addr] [mac_addr], [gateway],
 #          [ip_addr_flags] [ip6_addr] [gateway6])
@@ -127,7 +130,7 @@ m4_define([RETIS_CHECK_AND_RUN],
 #
 m4_define([NETNS_DAEMONIZE],
    [ip netns exec $1 $2 & echo $! > $3
-     echo "kill \`cat $3\`" >> cleanup
+     on_exit "kill \`cat $3\`"
    ]
 )
 
@@ -158,23 +161,32 @@ m4_define([NETNS_START_TCPDUMP],
     ]
 )
 
-# NETNS_START_DHCPD([namespace], [iface], [dhcpd.conf])
+# NETNS_START_DHCPD([namespace], [iface], [dhcpd.conf], [extra_dhcp_args],
+#                   [extra_tcpdump_args])
 #
-# Helper to properly start dhcpd
+# Helper to properly start dhcpd. extra_dhcp_args is optional ("-6" if not set)
+# extra_tcpdump_args is also optional.
 m4_define([NETNS_START_DHCPD],
     [
-        DHCP_TEST_DIR="$ovs_base/dhcp-test"
-        mkdir -p $DHCP_TEST_DIR
+        DHCP_MACRO_TEST_DIR="$ovs_base/dhcp-test"
+        dhcp_macro_arg="$4"
+        if test "x$dhcp_macro_arg" = "x"; then
+            EXTRA_DHCP_MACRO_ARGS="-6"
+        else
+            EXTRA_DHCP_MACRO_ARGS="$dhcp_macro_arg"
+        fi
+        mkdir -p $DHCP_MACRO_TEST_DIR
 
-        mv $3 $DHCP_TEST_DIR/dhcpd.conf
+        mv $3 $DHCP_MACRO_TEST_DIR/dhcpd.conf
 
-        touch $DHCP_TEST_DIR/dhcpd.leases
-        chown root:dhcpd $DHCP_TEST_DIR $DHCP_TEST_DIR/dhcpd.leases
-        chmod 775 $DHCP_TEST_DIR
-        chmod 664 $DHCP_TEST_DIR/dhcpd.leases
+        touch $DHCP_MACRO_TEST_DIR/dhcpd.leases
+        chown root:dhcpd $DHCP_MACRO_TEST_DIR $DHCP_MACRO_TEST_DIR/dhcpd.leases
+        chmod 775 $DHCP_MACRO_TEST_DIR
+        chmod 664 $DHCP_MACRO_TEST_DIR/dhcpd.leases
 
-        NETNS_START_TCPDUMP([$1], [-nni $2], [$1])
-        NETNS_DAEMONIZE([$1], [dhcpd -6 -f -lf $DHCP_TEST_DIR/dhcpd.leases -cf $DHCP_TEST_DIR/dhcpd.conf $2 > dhcpd.log 2>&1], [dhcpd.pid])
+        NETNS_START_TCPDUMP([$1], [-nni $2 $5], [$1])
+        NETNS_DAEMONIZE([$1], [dhcpd $EXTRA_DHCP_MACRO_ARGS -d -f -lf $DHCP_MACRO_TEST_DIR/dhcpd.leases -cf $DHCP_MACRO_TEST_DIR/dhcpd.conf $2 > dhcpd.log 2>&1], [dhcpd.pid])
+        OVS_WAIT_UNTIL([grep -q "Server starting service" dhcpd.log])
     ]
 )
 
@@ -186,12 +198,13 @@ m4_define([OVS_CHECK_CT_ZERO_SNAT],
 #
 # Tries to load specified kernel module and removes it after
 # if it wasn't loaded before this call.
+# Skips the test if the module cannot be loaded.
 #
 m4_define([LOAD_MODULE],
     [if ! lsmod | grep -q $1; then
          on_exit 'modprobe -q -r $1'
      fi
-     AT_CHECK([modprobe $1])
+     AT_SKIP_IF([! modprobe $1])
     ]
 )
 
@@ -423,9 +436,13 @@ m4_define([NS_CHECK_CONNECTIVITY__],
     if test -n "$is_v6"; then
         proto="-6"
     fi
+
+    # Wait for revalidation of stale megaflows which may lag behind.
+    check ovs-appctl revalidator/wait
+
     # Start a simple TCP and UDP echo server that replies with "ack <received_msg>".
-    NETNS_DAEMONIZE($ns_dst, [nc $proto -l -p 1235 -d 0.1 -c '/bin/cat'], [nc-$ns_dst-$ip-tcp.pid])
-    NETNS_DAEMONIZE($ns_dst, [nc $proto -l -u -p 1234 -d 0.1 -c '/bin/cat'], [nc-$ns_dst-$ip-udp.pid])
+    NETNS_DAEMONIZE($ns_dst, [nc $proto -l -p 1235 -d 0.1 -c 'cat'], [nc-$ns_dst-$ip-tcp.pid])
+    NETNS_DAEMONIZE($ns_dst, [nc $proto -l -u -p 1234 -d 0.1 -c 'cat'], [nc-$ns_dst-$ip-udp.pid])
 
     # Ensure that the destination NS can be pinged on the specified IP
     NS_CHECK_EXEC([$ns_src], [ping $proto -q -c 3 -i 0.3 -w 2 $ip | FORMAT_PING], \

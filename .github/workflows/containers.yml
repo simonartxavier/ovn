@@ -21,7 +21,7 @@ jobs:
       matrix:
         distro: [ fedora, ubuntu ]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Update APT cache
         run: sudo apt update
@@ -33,6 +33,11 @@ jobs:
         run: |
           . .ci/linux-util.sh
           fix_etc_hosts
+
+      - name: Fixup crun
+        run: |
+          . .ci/linux-util.sh
+          fixup_crun
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v2

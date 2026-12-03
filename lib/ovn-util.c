@@ -651,19 +651,23 @@ ovn_pipeline_from_name(const char *pipeline)
 uint32_t
 sbrec_logical_flow_hash(const struct sbrec_logical_flow *lf)
 {
+    bool acl_ct_translation = smap_get_bool(&lf->tags,
+                                            "acl_ct_translation", false);
     return ovn_logical_flow_hash(lf->table_id,
                                  ovn_pipeline_from_name(lf->pipeline),
                                  lf->priority, lf->match,
-                                 lf->actions);
+                                 lf->actions, acl_ct_translation);
 }
 
 uint32_t
 ovn_logical_flow_hash(uint8_t table_id, enum ovn_pipeline pipeline,
                       uint16_t priority,
-                      const char *match, const char *actions)
+                      const char *match, const char *actions,
+                      bool acl_ct_translation)
 {
     size_t hash = hash_2words((table_id << 16) | priority, pipeline);
     hash = hash_string(match, hash);
+    hash = hash_boolean(acl_ct_translation, hash);
     return hash_string(actions, hash);
 }
 
@@ -921,8 +925,8 @@ ip_address_and_port_from_lb_key(const char *key, char **ip_address,
  *
  * NOTE: If OVN_NORTHD_PIPELINE_CSUM is updated make sure to double check
  * whether an update of OVN_INTERNAL_MINOR_VER is required. */
-#define OVN_NORTHD_PIPELINE_CSUM "2405300854 10800"
-#define OVN_INTERNAL_MINOR_VER 10
+#define OVN_NORTHD_PIPELINE_CSUM "964371436 10880"
+#define OVN_INTERNAL_MINOR_VER 11
 
 /* Returns the OVN version. The caller must free the returned value. */
 char *
@@ -1574,4 +1578,53 @@ bool
 ovn_is_valid_vni(int64_t vni)
 {
     return vni >= 0 && (vni <= (1 << 24) - 1);
+}
+
+/* Parses string 's', which must be a MAC address with an optional mask or
+ * mask prefix length.  Stores the MAC address into '*ea' and the mask prefix
+ * length into '*plen' (if 's' does not contain a mask, all-one-bits
+ * is assumed).
+ *
+ * Returns true if successful, otherwise false and the '*ea' is zeroed out in
+ * case. */
+bool
+eth_addr_parse_masked(const char *s, struct eth_addr *ea, unsigned int *plen)
+{
+    int n = 0;
+
+    if (!ovs_scan_len(s, &n, ETH_ADDR_SCAN_FMT, ETH_ADDR_SCAN_ARGS(*ea))) {
+        *ea = eth_addr_zero;
+        return false;
+    }
+
+    /* There isn't any mask provided. */
+    if (s[n] != '/') {
+        *plen = 48;
+        return true;
+    }
+
+    struct eth_addr mask;
+    if (ovs_scan_len(s, &n, "/"ETH_ADDR_SCAN_FMT, ETH_ADDR_SCAN_ARGS(mask))) {
+        int prefix = eth_addr_get_prefix_len(mask);
+        if (!eth_addr_equals(mask, eth_addr_create_mask(prefix))) {
+            *ea = eth_addr_zero;
+            return false;
+        }
+
+        *plen = prefix;
+        return true;
+    }
+
+    int prefix;
+    if (ovs_scan_len(s, &n, "/%d", &prefix)) {
+        if (prefix < 0 || prefix > 48) {
+            *ea = eth_addr_zero;
+            return false;
+        }
+        *plen = prefix;
+        return true;
+    }
+
+    *ea = eth_addr_zero;
+    return false;
 }

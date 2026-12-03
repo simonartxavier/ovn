@@ -173,7 +173,7 @@ M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ip route add 10.0.0.0/24 dev sw0p1])
 M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ip route add default via 10.0.0.1 dev sw0p1])
 
 m_as ovn-chassis-1 ip route change 170.168.0.0/16 mtu 1400 dev eth1
-M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ping6 -c 5 -s 1450 -M do 2000::3 2>&1 | grep -q -i "message too long"])
+M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ping -6 -c 5 -s 1450 -M do 2000::3 2>&1 | grep -q -i "message too long"])
 
 M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ping -q -c 3 -i 0.3 -w 2 172.20.1.2 | FORMAT_PING], \
 [0], [dnl
@@ -399,7 +399,7 @@ M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ip route add 10.0.0.0/24 dev sw0p1])
 M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ip route add default via 10.0.0.1 dev sw0p1])
 
 m_as ovn-chassis-1 ip route change 170.168.0.0/16 mtu 1400 dev eth1
-M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ping6 -c 5 -s 1450 -M do 2000::3 2>&1 | grep -q -i "message too long"])
+M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ping -6 -c 5 -s 1450 -M do 2000::3 2>&1 | grep -q -i "message too long"])
 
 M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ip route flush dev sw0p1])
 M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ip route add 10.0.0.0/24 dev sw0p1])
@@ -625,7 +625,7 @@ M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ip route add 10.0.0.0/24 dev sw0p1])
 M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ip route add default via 10.0.0.1 dev sw0p1])
 
 m_as ovn-chassis-1 ip route change 170.168.0.0/16 mtu 1400 dev eth1
-M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ping6 -c 5 -s 1450 -M do 2000::3 2>&1 | grep -q -i "message too long"])
+M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ping -6 -c 5 -s 1450 -M do 2000::3 2>&1 | grep -q -i "message too long"])
 
 M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ip route flush dev sw0p1])
 M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ip route add 10.0.0.0/24 dev sw0p1])
@@ -1514,6 +1514,7 @@ check multinode_nbctl ls-lb-add sw0 lb0
 
 # Set use_stateless_nat to true
 check multinode_nbctl set load_balancer lb0 options:use_stateless_nat=true
+check multinode_nbctl set load_balancer lb0 selection_fields="ip_src,tp_src,ip_dst,tp_dst"
 
 # Start backend http services
 M_NS_DAEMONIZE([ovn-chassis-1], [sw0p1], [python3 -m http.server --bind 10.0.1.3 80 >/dev/null 2>&1], [http1.pid])
@@ -1545,14 +1546,12 @@ m_as ovn-gw-2 ovs-appctl dpctl/flush-conntrack
 M_NS_EXEC([ovn-chassis-3], [publicp1], [sh -c 'curl -v 172.16.0.100:80 --retry 0 --connect-timeout 1 --max-time 1 --local-port 59001'])
 OVS_WAIT_FOR_OUTPUT([m_as ovn-gw-1 ovs-appctl dpctl/dump-conntrack | M_FORMAT_CT(20.0.1.3) | \
 grep tcp | sed -E -e 's/10.0.1.3|10.0.1.4/<cleared>/g' | sort], [0], [dnl
-tcp,orig=(src=20.0.1.3,dst=<cleared>,sport=59001,dport=80),reply=(src=<cleared>,dst=20.0.1.3,sport=80,dport=59001),zone=<cleared>,mark=<cleared>,protoinfo=(state=<cleared>)
 tcp,orig=(src=20.0.1.3,dst=<cleared>,sport=59001,dport=80),reply=(src=<cleared>,dst=20.0.1.3,sport=80,dport=59001),zone=<cleared>,protoinfo=(state=<cleared>)
 ])
 
 M_NS_EXEC([ovn-chassis-4], [publicp2], [sh -c 'curl -v 172.16.0.100:80 --retry 0 --connect-timeout 1 --max-time 1 --local-port 59000'])
 OVS_WAIT_FOR_OUTPUT([m_as ovn-gw-2 ovs-appctl dpctl/dump-conntrack | M_FORMAT_CT(30.0.1.3) | \
 grep tcp | sed -E -e 's/10.0.1.3|10.0.1.4/<cleared>/g' | sort], [0], [dnl
-tcp,orig=(src=30.0.1.3,dst=<cleared>,sport=59000,dport=80),reply=(src=<cleared>,dst=30.0.1.3,sport=80,dport=59000),zone=<cleared>,mark=<cleared>,protoinfo=(state=<cleared>)
 tcp,orig=(src=30.0.1.3,dst=<cleared>,sport=59000,dport=80),reply=(src=<cleared>,dst=30.0.1.3,sport=80,dport=59000),zone=<cleared>,protoinfo=(state=<cleared>)
 ])
 
@@ -1583,7 +1582,6 @@ Connected to 172.16.0.100 (172.16.0.100) port 80
 # Check if we have only one backend for the same connection - orig + dest ports
 OVS_WAIT_FOR_OUTPUT([echo -e $gw1_ct | M_FORMAT_CT(20.0.1.3) | \
 grep tcp | sed -E -e 's/10.0.1.3|10.0.1.4/<cleared>/g' | sort], [0], [dnl
-tcp,orig=(src=20.0.1.3,dst=<cleared>,sport=59004,dport=80),reply=(src=<cleared>,dst=20.0.1.3,sport=80,dport=59004),zone=<cleared>,mark=<cleared>,protoinfo=(state=<cleared>)
 tcp,orig=(src=20.0.1.3,dst=<cleared>,sport=59004,dport=80),reply=(src=<cleared>,dst=20.0.1.3,sport=80,dport=59004),zone=<cleared>,protoinfo=(state=<cleared>)
 ])
 
@@ -1649,7 +1647,6 @@ Connected to 172.16.0.100 (172.16.0.100) port 80
 # Check if we have only one backend for the same connection - orig + dest ports
 OVS_WAIT_FOR_OUTPUT([echo -e $gw1_ct | M_FORMAT_CT(20.0.1.3) | \
 grep tcp | sed -E -e 's/10.0.1.3|10.0.1.4/<cleared>/g' | sort], [0], [dnl
-tcp,orig=(src=20.0.1.3,dst=<cleared>,sport=59005,dport=80),reply=(src=<cleared>,dst=20.0.1.3,sport=80,dport=59005),zone=<cleared>,mark=<cleared>,protoinfo=(state=<cleared>)
 tcp,orig=(src=20.0.1.3,dst=<cleared>,sport=59005,dport=80),reply=(src=<cleared>,dst=20.0.1.3,sport=80,dport=59005),zone=<cleared>,protoinfo=(state=<cleared>)
 ])
 
@@ -1705,7 +1702,6 @@ Connected to 172.16.0.100 (172.16.0.100) port 80
 # Check if we have only one backend for the same connection - orig + dest ports
 OVS_WAIT_FOR_OUTPUT([echo -e $gw2_ct | M_FORMAT_CT(30.0.1.3) | \
 grep tcp | sed -E -e 's/10.0.1.3|10.0.1.4/<cleared>/g' | sort], [0], [dnl
-tcp,orig=(src=30.0.1.3,dst=<cleared>,sport=59006,dport=80),reply=(src=<cleared>,dst=30.0.1.3,sport=80,dport=59006),zone=<cleared>,mark=<cleared>,protoinfo=(state=<cleared>)
 tcp,orig=(src=30.0.1.3,dst=<cleared>,sport=59006,dport=80),reply=(src=<cleared>,dst=30.0.1.3,sport=80,dport=59006),zone=<cleared>,protoinfo=(state=<cleared>)
 ])
 
@@ -1771,7 +1767,6 @@ Connected to 172.16.0.100 (172.16.0.100) port 80
 # Check if we have only one backend for the same connection - orig + dest ports
 OVS_WAIT_FOR_OUTPUT([echo -e $gw2_ct | M_FORMAT_CT(30.0.1.3) | \
 grep tcp | sed -E -e 's/10.0.1.3|10.0.1.4/<cleared>/g' | sort], [0], [dnl
-tcp,orig=(src=30.0.1.3,dst=<cleared>,sport=59007,dport=80),reply=(src=<cleared>,dst=30.0.1.3,sport=80,dport=59007),zone=<cleared>,mark=<cleared>,protoinfo=(state=<cleared>)
 tcp,orig=(src=30.0.1.3,dst=<cleared>,sport=59007,dport=80),reply=(src=<cleared>,dst=30.0.1.3,sport=80,dport=59007),zone=<cleared>,protoinfo=(state=<cleared>)
 ])
 
@@ -1858,7 +1853,6 @@ M_NS_EXEC([ovn-chassis-3], [publicp1], [sh -c 'curl -v -O 172.16.0.100:9000/down
 OVS_WAIT_FOR_OUTPUT([m_as ovn-gw-1 ovs-appctl dpctl/dump-conntrack | M_FORMAT_CT(20.0.1.3) | \
 grep tcp | sed -E -e 's/10.0.1.3|10.0.1.4/<cleared>/g' | sort], [0], [dnl
 tcp,orig=(src=20.0.1.3,dst=<cleared>,sport=59008,dport=80),reply=(src=<cleared>,dst=20.0.1.3,sport=80,dport=59008),zone=<cleared>,protoinfo=(state=<cleared>)
-tcp,orig=(src=20.0.1.3,dst=<cleared>,sport=59008,dport=9000),reply=(src=<cleared>,dst=20.0.1.3,sport=80,dport=59008),zone=<cleared>,mark=<cleared>,protoinfo=(state=<cleared>)
 ])
 
 OVS_WAIT_FOR_OUTPUT([m_as ovn-chassis-3 cat -v curl.out | M_FORMAT_CURL([172.16.0.100], [9000])], [0], [dnl
@@ -1874,7 +1868,6 @@ M_NS_EXEC([ovn-chassis-4], [publicp2], [sh -c 'curl -v -O 172.16.0.100:9000/down
 OVS_WAIT_FOR_OUTPUT([m_as ovn-gw-2 ovs-appctl dpctl/dump-conntrack | M_FORMAT_CT(30.0.1.3) | \
 grep tcp | sed -E -e 's/10.0.1.3|10.0.1.4/<cleared>/g' | sort], [0], [dnl
 tcp,orig=(src=30.0.1.3,dst=<cleared>,sport=59008,dport=80),reply=(src=<cleared>,dst=30.0.1.3,sport=80,dport=59008),zone=<cleared>,protoinfo=(state=<cleared>)
-tcp,orig=(src=30.0.1.3,dst=<cleared>,sport=59008,dport=9000),reply=(src=<cleared>,dst=30.0.1.3,sport=80,dport=59008),zone=<cleared>,mark=<cleared>,protoinfo=(state=<cleared>)
 ])
 
 OVS_WAIT_FOR_OUTPUT([m_as ovn-chassis-3 cat -v curl.out | M_FORMAT_CURL([172.16.0.100], [9000])], [0], [dnl
@@ -1907,14 +1900,14 @@ done
 #                                                   |
 #                     +.............................|.............................+
 #                     |                                                           |
-#      DGP publicp3 (ovn-gw-3) (20.0.2.3/24)                     DGP publicp4 (ovn-gw-4) (20.0.2.4/24)
+#      DGP publicp3 (ovn-gw-3) (20.0.1.2/24)                     DGP publicp4 (ovn-gw-4) (20.0.2.4/24)
 #                     |                                                           |
 #                     +.............................+.............................+
-#                                                   |
-#                                                   | (overlay)
+#                     |                                                           |
+#                     | (public_right)                               (public_left)|
 #                     +.............................+.............................+
 #                     |                                                           |
-#      DGP public1 (ovn-gw-1) (20.0.2.1/24)                      DGP public2 (ovn-gw-2) (20.0.2.2/24)
+#      DGP public1 (ovn-gw-1) (20.0.1.1/24)                      DGP public2 (ovn-gw-2) (20.0.2.2/24)
 #                     |                                                           |
 #                     +.............................+.............................+
 #                                                   |
@@ -1968,14 +1961,15 @@ check multinode_nbctl lrp-add lr0 lr0-sw0 00:00:00:00:ff:01 10.0.2.1/24 1000::a/
 check multinode_nbctl lsp-add-router-port sw0 sw0-lr0 lr0-sw0
 
 # create external connection for N/S traffic using multiple DGPs
-check multinode_nbctl ls-add public
+check multinode_nbctl ls-add public_right
+check multinode_nbctl ls-add public_left
 
 # create external connection for N/S traffic
 # DGP public1
-check multinode_nbctl lsp-add-localnet-port public ln-public-1 public1
+check multinode_nbctl lsp-add-localnet-port public_right ln-public-1 public1
 
 # DGP public2
-check multinode_nbctl lsp-add-localnet-port public ln-public-2 public2
+check multinode_nbctl lsp-add-localnet-port public_left ln-public-2 public2
 
 # Attach DGP public1 to GW-1 public1 (overlay connectivity)
 m_as ovn-gw-1 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public1:br-ex
@@ -1983,19 +1977,19 @@ m_as ovn-gw-1 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public1:br-e
 # Attach DGP public2 to GW-2 public2 (overlay connectivity)
 m_as ovn-gw-2 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public2:br-ex
 
-check multinode_nbctl lrp-add lr0 lr0-public-p1 40:54:00:00:00:01 20.0.2.1/24 2000::1/64
-check multinode_nbctl lsp-add-router-port public public-lr0-p1 lr0-public-p1
+check multinode_nbctl lrp-add lr0 lr0-public-p1 40:54:00:00:00:01 20.0.1.1/24 2000::1/64
+check multinode_nbctl lsp-add-router-port public_right public-lr0-p1 lr0-public-p1
 check multinode_nbctl lrp-set-gateway-chassis lr0-public-p1 ovn-gw-1 10
 
 m_wait_for_ports_up
 
-M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ping -q -c 3 -i 0.3 -w 2 20.0.2.1 | FORMAT_PING], \
+M_NS_CHECK_EXEC([ovn-chassis-1], [sw0p1], [ping -q -c 3 -i 0.3 -w 2 20.0.1.1 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
 
 check multinode_nbctl lrp-add lr0 lr0-public-p2 40:54:00:00:00:02 20.0.2.2/24 2000::2/64
-check multinode_nbctl lsp-add-router-port public public-lr0-p2 lr0-public-p2
+check multinode_nbctl lsp-add-router-port public_left public-lr0-p2 lr0-public-p2
 check multinode_nbctl lrp-set-gateway-chassis lr0-public-p2 ovn-gw-2 10
 
 M_NS_CHECK_EXEC([ovn-chassis-2], [sw0p2], [ping -q -c 3 -i 0.3 -w 2 20.0.2.2 | FORMAT_PING], \
@@ -2010,13 +2004,13 @@ check multinode_nbctl lsp-add-router-port sw1 sw1-lr1 lr1-sw1
 
 # create external connection for N/S traffic
 # DGP public3
-check multinode_nbctl lsp-add-localnet-port public ln-public-3 public3
+check multinode_nbctl lsp-add-localnet-port public_left ln-public-3 public3
 
 # Attach DGP public3 to GW-3 public3 (overlay connectivity)
 m_as ovn-gw-3 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public3:br-ex
 
-check multinode_nbctl lrp-add lr1 lr1-public-p3 40:54:00:00:00:03 20.0.2.3/24 2000::3/64
-check multinode_nbctl lsp-add-router-port public public-lr1-p3 lr1-public-p3
+check multinode_nbctl lrp-add lr1 lr1-public-p3 40:54:00:00:00:03 20.0.1.2/24 2000::3/64
+check multinode_nbctl lsp-add-router-port public_left public-lr1-p3 lr1-public-p3
 check multinode_nbctl lrp-set-gateway-chassis lr1-public-p3 ovn-gw-3 10
 
 M_NS_CHECK_EXEC([ovn-chassis-3], [sw1p1], [ping -q -c 3 -i 0.3 -w 2 40.0.2.1 | FORMAT_PING], \
@@ -2024,21 +2018,16 @@ M_NS_CHECK_EXEC([ovn-chassis-3], [sw1p1], [ping -q -c 3 -i 0.3 -w 2 40.0.2.1 | F
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
 
-M_NS_CHECK_EXEC([ovn-chassis-3], [sw1p1], [ping -q -c 3 -i 0.3 -w 2 20.0.2.3 | FORMAT_PING], \
+M_NS_CHECK_EXEC([ovn-chassis-3], [sw1p1], [ping -q -c 3 -i 0.3 -w 2 20.0.1.2 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
 
 # Add a default route for multiple DGPs using ECMP - first step
-check multinode_nbctl --ecmp lr-route-add lr0 0.0.0.0/0 20.0.2.3
-check multinode_nbctl --ecmp lr-route-add lr1 0.0.0.0/0 20.0.2.1
+check multinode_nbctl --ecmp lr-route-add lr0 0.0.0.0/0 20.0.1.2
+check multinode_nbctl --ecmp lr-route-add lr1 0.0.0.0/0 20.0.1.1
 
-# Add SNAT rules using gateway-port
-check multinode_nbctl --gateway-port lr0-public-p1 lr-nat-add lr0 snat 20.0.2.1 10.0.2.0/24
-check multinode_nbctl --gateway-port lr0-public-p2 lr-nat-add lr0 snat 20.0.2.2 10.0.2.0/24
-check multinode_nbctl --gateway-port lr1-public-p3 lr-nat-add lr1 snat 20.0.2.3 40.0.2.0/24
-
-M_NS_CHECK_EXEC([ovn-chassis-3], [sw1p1], [ping -q -c 3 -i 0.3 -w 2 20.0.2.1 | FORMAT_PING], \
+M_NS_CHECK_EXEC([ovn-chassis-3], [sw1p1], [ping -q -c 3 -i 0.3 -w 2 20.0.1.1 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -2050,22 +2039,19 @@ M_NS_CHECK_EXEC([ovn-chassis-3], [sw1p1], [ping -q -c 3 -i 0.3 -w 2 20.0.2.2 | F
 
 # Configure the second DGP for the lr1
 # DGP public4
-check multinode_nbctl lsp-add-localnet-port public ln-public-4 public4
+check multinode_nbctl lsp-add-localnet-port public_right ln-public-4 public4
 
 # Attach DGP public4 to GW-2 public4 (overlay connectivity)
 m_as ovn-gw-4 ovs-vsctl set open . external-ids:ovn-bridge-mappings=public4:br-ex
 
 check multinode_nbctl lrp-add lr1 lr1-public-p4 40:54:00:00:00:04 20.0.2.4/24 2000::4/64
-check multinode_nbctl lsp-add-router-port public public-lr1-p4 lr1-public-p4
+check multinode_nbctl lsp-add-router-port public_right public-lr1-p4 lr1-public-p4
 check multinode_nbctl lrp-set-gateway-chassis lr1-public-p4 ovn-gw-4 10
 
 M_NS_CHECK_EXEC([ovn-chassis-3], [sw1p1], [ping -q -c 3 -i 0.3 -w 2 20.0.2.4 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
-
-# Add SNAT rules using gateway-port
-check multinode_nbctl --gateway-port lr1-public-p4 lr-nat-add lr1 snat 20.0.2.4 40.0.2.0/24
 
 # Add a default route for multiple DGPs using ECMP - second step (multipath)
 check multinode_nbctl --ecmp lr-route-add lr0 0.0.0.0/0 20.0.2.4
@@ -2200,34 +2186,75 @@ fi
 # Set use_stateless_nat to true
 # Now, if the traffic passes through both gateways (GW-1 and GW-2) it will be forwarded successfully
 check multinode_nbctl set load_balancer lb0 options:use_stateless_nat=true
+check multinode_nbctl --wait=sb set load_balancer lb0 selection_fields="ip_src,tp_src,ip_dst,tp_dst"
 
 # Check the flows again for the LB VIP - always needs to be successful regardless of the datapath (one or two gw chassis)
 M_NS_EXEC([ovn-chassis-3], [sw1p1], [sh -c 'curl -v -O 172.16.0.100:80/download_file --retry 0 --connect-timeout 1 --max-time 1 2>curl.out'])
+M_NS_EXEC([ovn-chassis-1], [sw0p1], [sh -c 'ss -nn >connections.out'])
+M_NS_EXEC([ovn-chassis-2], [sw0p2], [sh -c 'ss -nn >connections.out'])
 
 OVS_WAIT_FOR_OUTPUT([m_as ovn-chassis-3 cat -v curl.out | M_FORMAT_CURL([172.16.0.100], [80])], [0], [dnl
 Connected to 172.16.0.100 (172.16.0.100) port 80
 200 OK
 ])
 
+OVS_WAIT_FOR_OUTPUT([m_as ovn-chassis-1 cat connections.out | grep "FIN-WAIT-2" | wc -l], [0], [dnl
+0
+])
+
+OVS_WAIT_FOR_OUTPUT([m_as ovn-chassis-2 cat connections.out | grep  "FIN-WAIT-2" | wc -l], [0], [dnl
+0
+])
+
 M_NS_EXEC([ovn-chassis-3], [sw1p1], [sh -c 'curl -v -O 172.16.0.100:80/download_file --retry 0 --connect-timeout 1 --max-time 1 2>curl.out'])
+M_NS_EXEC([ovn-chassis-1], [sw0p1], [sh -c 'ss -nn >connections.out'])
+M_NS_EXEC([ovn-chassis-2], [sw0p2], [sh -c 'ss -nn >connections.out'])
 
 OVS_WAIT_FOR_OUTPUT([m_as ovn-chassis-3 cat -v curl.out | M_FORMAT_CURL([172.16.0.100], [80])], [0], [dnl
 Connected to 172.16.0.100 (172.16.0.100) port 80
 200 OK
 ])
 
+OVS_WAIT_FOR_OUTPUT([m_as ovn-chassis-1 cat connections.out | grep "FIN-WAIT-2" | wc -l], [0], [dnl
+0
+])
+
+OVS_WAIT_FOR_OUTPUT([m_as ovn-chassis-2 cat connections.out | grep "FIN-WAIT-2" | wc -l], [0], [dnl
+0
+])
+
 M_NS_EXEC([ovn-chassis-3], [sw1p1], [sh -c 'curl -v -O 172.16.0.100:80/download_file --retry 0 --connect-timeout 1 --max-time 1 2>curl.out'])
+M_NS_EXEC([ovn-chassis-1], [sw0p1], [sh -c 'ss -nn >connections.out'])
+M_NS_EXEC([ovn-chassis-2], [sw0p2], [sh -c 'ss -nn >connections.out'])
 
 OVS_WAIT_FOR_OUTPUT([m_as ovn-chassis-3 cat -v curl.out | M_FORMAT_CURL([172.16.0.100], [80])], [0], [dnl
 Connected to 172.16.0.100 (172.16.0.100) port 80
 200 OK
 ])
 
+OVS_WAIT_FOR_OUTPUT([m_as ovn-chassis-1 cat connections.out | grep "FIN-WAIT-2" | wc -l], [0], [dnl
+0
+])
+
+OVS_WAIT_FOR_OUTPUT([m_as ovn-chassis-2 cat connections.out | grep "FIN-WAIT-2" | wc -l], [0], [dnl
+0
+])
+
 M_NS_EXEC([ovn-chassis-3], [sw1p1], [sh -c 'curl -v -O 172.16.0.100:80/download_file --retry 0 --connect-timeout 1 --max-time 1 2>curl.out'])
+M_NS_EXEC([ovn-chassis-1], [sw0p1], [sh -c 'ss -nn >connections.out'])
+M_NS_EXEC([ovn-chassis-2], [sw0p2], [sh -c 'ss -nn >connections.out'])
 
 OVS_WAIT_FOR_OUTPUT([m_as ovn-chassis-3 cat -v curl.out | M_FORMAT_CURL([172.16.0.100], [80])], [0], [dnl
 Connected to 172.16.0.100 (172.16.0.100) port 80
 200 OK
+])
+
+OVS_WAIT_FOR_OUTPUT([m_as ovn-chassis-1 cat connections.out | grep "FIN-WAIT-2" | wc -l], [0], [dnl
+0
+])
+
+OVS_WAIT_FOR_OUTPUT([m_as ovn-chassis-2 cat connections.out | grep "FIN-WAIT-2" | wc -l], [0], [dnl
+0
 ])
 
 # Direct backend traffic using the same LB ports needs to be dropped
@@ -2962,6 +2989,148 @@ OVS_WAIT_UNTIL([m_as ovn-gw-2 ip netns exec frr-ns ping -W 1 -c 1 172.16.10.2])
 
 AT_CLEANUP
 
+AT_SETUP([ovn multinode dynamic-routing - BGP learned routes with router filter name and multiple DGPs])
+
+# This is the multinode counterpart of the system test
+# "dynamic-routing - BGP learned routes with router filter name and multiple
+# DGPs": a single logical router with dynamic routing enabled has two
+# distributed gateway ports scheduled on different chassis.  Both LRPs are used
+# for dynamic routing and each has its own dynamic-routing-port-name filter
+# resolving to the interface local to the chassis hosting the port.
+#
+# Each chassis learns a route for the same prefix from its own VRF, so both
+# gateway ports learn it.  Because every LRP has a dynamic-routing-port-name
+# that resolves to a local interface, neither route is flushed: the route
+# learned on ovn-gw-1 (lrp-local-bgp-port) and the route learned on ovn-gw-2
+# (lrp-dgp-dummy) both remain.
+#
+# Topology:
+#
+#   public                              ls-dummy
+#   (local-bgp-port, ovn-gw-1)          (ovn-gw-2)
+#        |                                   |
+#   lrp-local-bgp-port                  lrp-dgp-dummy
+#   (DGP @ ovn-gw-1,                    (DGP @ ovn-gw-2,
+#    port-name local-bgp-port)           port-name dummy-bgp-port)
+#        \                                  /
+#         +------------- lr-frr -----------+
+#          (dynamic-routing, vrf-id $vrf)
+
+# Check that ovn-fake-multinode setup is up and running.
+check_fake_multinode_setup
+
+CHECK_VRF()
+
+# Delete the multinode NB and OVS resources before starting the test.
+cleanup_multinode_resources
+
+CHECK_VRF()
+
+vrf=1000
+
+# Create the VRF manually on both gateway chassis (dynamic-routing-maintain-vrf
+# is false, so OVN does not create it) and learn/read routes from table $vrf.
+for gw in ovn-gw-1 ovn-gw-2; do
+    check m_as $gw ip link add vrf-bgp type vrf table $vrf
+    on_exit "m_as $gw ip link del vrf-bgp"
+    check m_as $gw ip link set vrf-bgp up
+done
+
+# Create the logical router with dynamic routing in VRF $vrf.
+check multinode_nbctl lr-add lr-frr
+check multinode_nbctl set Logical_Router lr-frr   \
+    options:dynamic-routing=true                  \
+    options:dynamic-routing-vrf-id=$vrf           \
+    options:dynamic-routing-redistribute=static
+
+# The DGP that is used for dynamic routing, scheduled on ovn-gw-1.
+check multinode_nbctl lrp-add lr-frr lrp-local-bgp-port 00:00:00:00:00:03 20.0.0.3/24 \
+    -- set Logical_Router_Port lrp-local-bgp-port \
+        options:dynamic-routing-maintain-vrf=false \
+    -- set Logical_Router_Port lrp-local-bgp-port \
+        options:routing-protocol-redirect=local-bgp-port
+check multinode_nbctl lrp-set-gateway-chassis lrp-local-bgp-port ovn-gw-1
+
+check multinode_nbctl ls-add public
+check multinode_nbctl lsp-add-router-port public public-lr-frr lrp-local-bgp-port
+check multinode_nbctl lsp-add public local-bgp-port \
+    -- lsp-set-addresses local-bgp-port unknown
+
+# The second DGP used for dynamic routing, scheduled on ovn-gw-2.  bgp-dummy is
+# not an OVN logical port, so the dynamic-routing-port-name filter is resolved
+# through the dynamic-routing-port-mapping configured on ovn-gw-2 below.
+check multinode_nbctl lrp-add lr-frr lrp-dgp-dummy 00:00:00:00:00:04 20.0.1.3/24 \
+    -- set Logical_Router_Port lrp-dgp-dummy \
+        options:dynamic-routing-maintain-vrf=false
+check multinode_nbctl lrp-set-gateway-chassis lrp-dgp-dummy ovn-gw-2
+
+check multinode_nbctl ls-add ls-dummy
+check multinode_nbctl lsp-add-router-port ls-dummy lsp-dummy lrp-dgp-dummy
+
+check multinode_nbctl --wait=hv sync
+
+# Bind local-bgp-port on ovn-gw-1 and move its interface into the VRF.  The
+# dynamic-routing-port-name filter will be resolved to this interface name.
+check m_as ovn-gw-1 ovs-vsctl add-port br-int local-bgp-port \
+    -- set Interface local-bgp-port type=internal            \
+    -- set Interface local-bgp-port external_ids:iface-id=local-bgp-port
+on_exit "m_as ovn-gw-1 ovs-vsctl del-port br-int local-bgp-port"
+check m_as ovn-gw-1 ip link set local-bgp-port master vrf-bgp
+check m_as ovn-gw-1 ip link set local-bgp-port address 00:00:00:00:00:03
+check m_as ovn-gw-1 ip addr add dev local-bgp-port 20.0.0.3/24
+check m_as ovn-gw-1 ip link set local-bgp-port up
+
+# ovn-gw-2 hosts lrp-dgp-dummy.  Add an interface to its VRF so a route can be
+# present in the VRF table and get learned on this gateway port, and map the
+# dynamic-routing-port-name (dummy-bgp-port) to this interface so the filter
+# resolves locally on ovn-gw-2.
+check m_as ovn-gw-2 ip link add bgp-dummy type dummy
+on_exit "m_as ovn-gw-2 ip link del bgp-dummy"
+check m_as ovn-gw-2 ip link set bgp-dummy master vrf-bgp
+check m_as ovn-gw-2 ip addr add dev bgp-dummy 20.0.1.3/24
+check m_as ovn-gw-2 ip link set bgp-dummy up
+
+check m_as ovn-gw-2 ovs-vsctl set open . \
+    external-ids:dynamic-routing-port-mapping="dummy-bgp-port=bgp-dummy"
+on_exit "m_as ovn-gw-2 ovs-vsctl remove open . external-ids dynamic-routing-port-mapping"
+
+m_wait_for_ports_up
+check multinode_nbctl --wait=hv sync
+
+# Both gateway ports are flagged for dynamic routing.
+m_check_row_count Port_Binding 1 logical_port=cr-lrp-local-bgp-port 'options:dynamic-routing=true'
+m_check_row_count Port_Binding 1 logical_port=cr-lrp-dgp-dummy 'options:dynamic-routing=true'
+
+# Simulate a route learned via a dynamic routing protocol in each chassis' VRF
+# for the same prefix.
+check m_as ovn-gw-1 ip route add 10.10.3.0/24 via 20.0.0.25 vrf vrf-bgp proto bgp
+check m_as ovn-gw-2 ip route add 10.10.3.0/24 via 20.0.1.25 vrf vrf-bgp proto bgp
+
+# Each chassis learns the route on its own gateway port, so there are two
+# Learned_Route rows for the prefix.
+m_wait_row_count Learned_Route 2 ip_prefix=10.10.3.0/24
+
+# Configure a dynamic-routing-port-name filter on both LRPs, each resolving to
+# the interface local to the chassis hosting the port: lrp-local-bgp-port ->
+# local-bgp-port (ovn-gw-1) and lrp-dgp-dummy -> dummy-bgp-port (ovn-gw-2, via
+# the port-mapping configured above).
+check multinode_nbctl set Logical_Router_Port lrp-local-bgp-port \
+    options:dynamic-routing-port-name=local-bgp-port
+check multinode_nbctl --wait=hv set Logical_Router_Port lrp-dgp-dummy \
+    options:dynamic-routing-port-name=dummy-bgp-port
+
+local_lp=$(m_fetch_column port_binding _uuid logical_port=lrp-local-bgp-port)
+dummy_lp=$(m_fetch_column port_binding _uuid logical_port=lrp-dgp-dummy)
+
+# Both filters resolve to a local interface, so no route is flushed: the route
+# learned on ovn-gw-1 (lrp-local-bgp-port) and the route learned on ovn-gw-2
+# (lrp-dgp-dummy) both remain.
+m_wait_row_count Learned_Route 2 ip_prefix=10.10.3.0/24
+m_wait_row_count Learned_Route 1 ip_prefix=10.10.3.0/24 logical_port=$local_lp
+m_wait_row_count Learned_Route 1 ip_prefix=10.10.3.0/24 logical_port=$dummy_lp
+
+AT_CLEANUP
+
 AT_SETUP([HA: Check for missing garp on leader when BFD goes back up])
 # Network topology
 #    ┌────────────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -3298,7 +3467,7 @@ check_migration_between_gw1_and_gw2() {
     if [ test "$action" == "kill_gw2" ]; then
         AS_BOX([$(date +%H:%M:%S.%03N) Killing gw2 ovn-controller])
         on_exit 'm_as ovn-gw-2 /usr/share/openvswitch/scripts/ovs-ctl status ||
-                 m_as ovn-gw-2 /usr/share/openvswitch/scripts/ovs-ctl start --system-id=ovn-gw-1'
+                 m_as ovn-gw-2 /usr/share/openvswitch/scripts/ovs-ctl start --system-id=ovn-gw-2'
         on_exit 'm_as ovn-gw-2 /usr/share/ovn/scripts/ovn-ctl status_controller ||
                  m_as ovn-gw-2 /usr/share/ovn/scripts/ovn-ctl start_controller ${CONTROLLER_SSL_ARGS}'
 
@@ -3575,6 +3744,203 @@ MAC               Type   Flags Intf/Remote ES/VTEP            VLAN  Seq #'s
 
 AT_CLEANUP
 
+AT_SETUP([ovn multinode bgp L3 EVPN with intermediate router - VTEPs not L2 adjacent])
+check_fake_multinode_setup
+cleanup_multinode_resources
+CHECK_VRF()
+
+gw=ovn-gw-1
+vni=10
+ext_bgp_ip_gw1=42.10.10.11
+router_ext_ip=42.10.10.1
+ext_bgp_ip6_gw1=42:10:10::11
+ext_bgp_mac_gw1=00:00:01:00:00:$vni
+host_bgp_ip_gw1=42.10.20.12
+router_host_ip=42.10.20.1
+host_bgp_ip6_gw1=42:10:20::12
+host_bgp_mac_gw1=00:00:00:01:00:$vni
+nat_ip_gw1=42.10.20.13
+nat_ip6_gw1=42:10:20::13
+lb_ip_gw1=42.10.20.14
+lb_ip6_gw1=42:10:20::14
+ext_as=4200000100
+host_as=4210000000
+router_as=4290000000
+
+check m_as $gw ovs-vsctl add-br br-$gw
+on_exit "m_as $gw ovs-vsctl del-br br-$gw"
+check m_as $gw ip netns add router-ns
+on_exit "m_as $gw ip netns del router-ns"
+check m_as $gw ip link add host-to-r type veth peer name r-host
+on_exit "m_as $gw ip link del host-to-r"
+check m_as $gw ip link set r-host netns router-ns
+check m_as $gw ovs-vsctl add-port br-$gw host-to-r
+check m_as $gw ip link set host-to-r up
+check m_as $gw ip link set br-$gw up
+check m_as $gw ip netns exec router-ns ip link set lo up
+check m_as $gw ip netns exec router-ns ip addr add $router_host_ip/24 dev r-host
+check m_as $gw ip netns exec router-ns ip link set r-host up
+
+check m_as $gw ip netns add frr-ns
+on_exit "m_as $gw ip netns del frr-ns"
+check m_as $gw ip link add ext1 type veth peer name ext1-r
+check m_as $gw ip link set ext1 netns frr-ns
+check m_as $gw ip link set ext1-r netns router-ns
+check m_as $gw ip netns exec frr-ns ip link set lo up
+check m_as $gw ip netns exec frr-ns ip addr add $ext_bgp_ip_gw1/24 dev ext1
+check m_as $gw ip netns exec frr-ns ip link set ext1 up
+check m_as $gw ip netns exec router-ns ip addr add $router_ext_ip/24 dev ext1-r
+check m_as $gw ip netns exec router-ns ip link set ext1-r up
+check m_as $gw ip netns exec router-ns sysctl -qw net.ipv4.ip_forward=1
+
+check m_as $gw ovs-vsctl set open . external-ids:ovn-bridge-mappings=public:br-ex
+check m_as $gw ovs-vsctl set open . external-ids:ovn-evpn-local-ip=$host_bgp_ip_gw1
+check m_as $gw ovs-vsctl set open . external-ids:ovn-evpn-vxlan-ports=4789
+
+# FRR in frr-ns (external EVPN speaker) and router-ns (BGP EVPN transit between ext1-r and r-host).
+check m_as $gw sed -i 's/bgpd=no/bgpd=yes/g' /etc/frr/daemons
+check m_as $gw sed -i 's/StartLimitBurst=.*/StartLimitBurst=100/g' /usr/lib/systemd/system/frr.service
+check m_as $gw systemctl daemon-reload
+for ns in frr-ns router-ns; do
+    check m_as $gw mkdir -p /etc/frr/$ns
+    check m_as $gw cp -r /etc/frr/daemons /etc/frr/frr.conf /etc/frr/$ns/
+    check m_as $gw rm -f /etc/frr/$ns/vtysh.conf
+    check m_as $gw touch /etc/frr/$ns/vtysh.conf
+done
+check m_as $gw systemctl stop frr
+
+check m_as $gw mkdir -p /run/frr/frr-ns /run/frr/router-ns
+if m_as $gw getent passwd frr > /dev/null; then
+    check m_as $gw chown -R frr:frr /run/frr/frr-ns /run/frr/router-ns
+fi
+for ns in frr-ns router-ns; do
+    for init in /usr/libexec/frr/frrinit.sh /usr/lib/frr/frrinit.sh; do
+        if m_as $gw test -x "$init"; then
+            m_as $gw ip netns exec $ns "$init" start $ns
+            break
+        fi
+    done
+done
+on_exit "m_as $gw ip netns exec frr-ns /usr/libexec/frr/frrinit.sh stop frr-ns"
+on_exit "m_as $gw ip netns exec router-ns /usr/libexec/frr/frrinit.sh stop router-ns"
+check m_as $gw systemctl start frr
+m_as $gw vtysh -c 'configure' -c "no router bgp $router_as" -c 'exit'
+
+m_config_external_frr_router_l3 $gw $ext_as $ext_bgp_ip_gw1 $ext_bgp_ip_gw1/24 $ext_bgp_ip6_gw1/64 $ext_bgp_mac_gw1 $vni
+
+router_flags=$(m_frr_ns_flags router-ns)
+echo "configure
+ip prefix-list accept-all seq 5 permit any
+ipv6 prefix-list accept-all seq 5 permit any
+router bgp $router_as
+ bgp router-id $router_ext_ip
+ no bgp ebgp-requires-policy
+ neighbor ext1-r interface remote-as $ext_as
+ neighbor ext1-r passive
+ neighbor r-host interface remote-as $host_as
+ address-family ipv4 unicast
+  neighbor ext1-r prefix-list accept-all in
+  neighbor r-host prefix-list accept-all in
+  redistribute connected
+ exit-address-family
+ address-family l2vpn evpn
+  neighbor ext1-r activate
+  neighbor r-host activate
+  advertise-all-vni
+ exit-address-family
+exit
+end
+" | podman exec -i $gw ip netns exec router-ns vtysh $router_flags
+
+check m_as $gw ip addr add $host_bgp_ip_gw1/24 dev br-$gw
+check m_as $gw ip link set br-$gw up
+
+check multinode_nbctl                                                              \
+    -- lr-add lr                                                                   \
+      -- set logical_router lr options:dynamic-routing=true                        \
+                               options:dynamic-routing-vrf-id=$vni                 \
+      -- lrp-add lr lr-gw1 $host_bgp_mac_gw1 $host_bgp_ip_gw1/24 $host_bgp_ip6_gw1/64 \
+        -- lrp-set-gateway-chassis lr-gw1 $gw 10                                  \
+        -- lrp-set-options lr-gw1 dynamic-routing-redistribute=nat,lb             \
+      -- lrp-add lr lr-int1 00:00:00:00:01:02 30.0.1.1/24 30:1::1/64               \
+        -- lrp-set-options lr-int1 dynamic-routing-redistribute=connected         \
+    -- ls-add ls                                                                   \
+      -- lsp-add-localnet-port ls ls-ln public                                     \
+      -- lsp-add-router-port ls ls-lr-gw1 lr-gw1                                   \
+    -- ls-add ls-int1                                                              \
+      -- lsp-add-router-port ls-int1 ls-int1-lr lr-int1
+check multinode_nbctl                                                              \
+    -- lsp-add ls-int1 w1                                                          \
+      -- lsp-set-addresses w1 "00:00:00:00:00:01 30.0.1.11 30:1::11"               \
+    -- lr-nat-add lr dnat_and_snat $nat_ip_gw1 30.0.1.11 w1 00:00:00:00:01:11      \
+    -- lr-nat-add lr dnat_and_snat $nat_ip6_gw1 30:1::11 w1 00:00:00:00:01:11      \
+    -- lb-add lb1 $lb_ip_gw1 30.0.1.11                                            \
+    -- lb-add lb2 $lb_ip6_gw1 30:1::11                                            \
+    -- lr-lb-add lr lb1                                                            \
+    -- lr-lb-add lr lb2
+check m_as $gw /data/create_fake_vm.sh w1 w1 \
+    00:00:00:00:00:01 1500 30.0.1.11 24 30.0.1.1 30:1::11/64 30:1::1
+m_wait_for_ports_up
+check multinode_nbctl --wait=hv sync
+check multinode_nbctl set logical_switch ls                                        \
+    other_config:dynamic-routing-vni=$vni                                          \
+    other_config:dynamic-routing-bridge-ifname=br-$vni                             \
+    other_config:dynamic-routing-vxlan-ifname=vxlan-$vni                         \
+    other_config:dynamic-routing-advertise-ifname=lo-$vni                        \
+    other_config:dynamic-routing-redistribute=fdb,ip
+check multinode_nbctl --wait=hv sync
+check m_as $gw ovs-ofctl add-flow br-$gw "priority=100,ip,nw_dst=$host_bgp_ip_gw1,udp,tp_dst=4789,actions=LOCAL"
+OVS_WAIT_UNTIL([m_as ovn-gw-1 test -d /sys/class/net/vxlan_sys_4789])
+m_as $gw vtysh -c 'configure' -c 'no router bgp 4290000000' -c 'no router bgp 4210000000' -c 'exit'
+m_config_host_frr_router_l3 $gw $host_as $host_bgp_ip_gw1 $host_bgp_ip_gw1/24 $host_bgp_mac_gw1 $vni
+OVS_WAIT_UNTIL([m_as ovn-gw-1 vtysh -c 'show bgp neighbors' | grep -qE 'Connections established 1'])
+
+check m_as $gw ip link add name lo-wl-$vni type dummy
+on_exit "m_as $gw ip link del lo-wl-$vni"
+check m_as $gw ip link set lo-wl-$vni address 00:01:01:01:01:$vni
+check m_as $gw ip link set lo-wl-$vni master vrf-$vni
+check m_as $gw ip addr add dev lo-wl-$vni 77.77.1.$vni/32
+check m_as $gw ip -6 addr add dev lo-wl-$vni 77:77::1:$vni/64 nodad
+check m_as $gw ip link set lo-wl-$vni up
+
+# Extra fabric in frr-ns vrf: 99.99.99.99/32, 88.88.0.0/24 + fabric-wl-ns workload.
+check m_as $gw ip netns exec frr-ns ip link add lo-99 type dummy
+on_exit "m_as $gw ip netns exec frr-ns ip link del lo-99"
+check m_as $gw ip netns exec frr-ns ip link set lo-99 master vrf-$vni
+check m_as $gw ip netns exec frr-ns ip addr add 99.99.99.99/32 dev lo-99
+check m_as $gw ip netns exec frr-ns ip link set lo-99 up
+check m_as $gw ip netns exec frr-ns sysctl -qw net.ipv4.ip_forward=1
+check m_as $gw ip netns add fabric-wl-ns
+on_exit "m_as $gw ip netns del fabric-wl-ns"
+check m_as $gw ip netns exec frr-ns ip link add br-fabric-wl type bridge
+check m_as $gw ip netns exec frr-ns ip link set br-fabric-wl master vrf-$vni
+check m_as $gw ip netns exec frr-ns ip addr add 88.88.0.1/24 dev br-fabric-wl
+check m_as $gw ip netns exec frr-ns ip link set br-fabric-wl up
+check m_as $gw ip netns exec frr-ns ip link add fabric-wl type veth peer name fabric-wl-r
+check m_as $gw ip netns exec frr-ns ip link set fabric-wl-r master br-fabric-wl
+check m_as $gw ip netns exec frr-ns ip link set fabric-wl-r up
+check m_as $gw ip netns exec frr-ns ip link set fabric-wl netns fabric-wl-ns
+check m_as $gw ip netns exec fabric-wl-ns ip link set lo up
+check m_as $gw ip netns exec fabric-wl-ns ip addr add 88.88.0.10/24 dev fabric-wl
+check m_as $gw ip netns exec fabric-wl-ns ip link set fabric-wl up
+check m_as $gw ip netns exec fabric-wl-ns ip route add default via 88.88.0.1
+
+OVS_WAIT_FOR_OUTPUT_UNQUOTED([m_as ovn-gw-1 ovn-appctl evpn/remote-vtep-list | sort], [0], [dnl
+IP: $ext_bgp_ip_gw1, port: 4789, vni: 10
+])
+
+m_wait_row_count Learned_Route 1 ip_prefix=88.88.0.0/24
+
+OVS_WAIT_UNTIL([m_as ovn-gw-1 ip netns exec frr-ns ip route show vrf vrf-$vni | grep -q 30.0.1])
+OVS_WAIT_UNTIL([m_as ovn-gw-1 ip netns exec frr-ns ip vrf exec vrf-$vni ping    -c1 30.0.1.11])
+OVS_WAIT_UNTIL([m_as ovn-gw-1 ip netns exec frr-ns ip vrf exec vrf-$vni ping -6 -c1 30:1::11])
+OVS_WAIT_UNTIL([m_as ovn-gw-1 ip netns exec frr-ns ip vrf exec vrf-$vni ping    -c1 $nat_ip_gw1])
+OVS_WAIT_UNTIL([m_as ovn-gw-1 ip netns exec frr-ns ip vrf exec vrf-$vni ping    -c1 $lb_ip_gw1])
+OVS_WAIT_UNTIL([m_as ovn-gw-1 ip netns exec fabric-wl-ns ping -c1 30.0.1.11])
+OVS_WAIT_UNTIL([m_as ovn-gw-1 ip netns exec frr-ns ip vrf exec vrf-$vni ping -I 99.99.99.99 -c1 30.0.1.11])
+
+AT_CLEANUP
+
 AT_SETUP([redirect-bridged to non-gw destination switch port])
 
 check_fake_multinode_setup
@@ -3717,13 +4083,13 @@ M_NS_CHECK_EXEC([ovn-chassis-1], [ls1p1], [ping -q -c 3 -i 0.3 -w 2 172.18.86.10
 ])
 m_wait_row_count mac_binding 1 ip="172.18.86.102" logical_port="lr1-pub"
 
-M_NS_CHECK_EXEC([ovn-chassis-1], [ls1p1], [ping6 -q -c 3 -i 0.3 -w 2 6812:86::101 | FORMAT_PING], \
+M_NS_CHECK_EXEC([ovn-chassis-1], [ls1p1], [ping -6 -q -c 3 -i 0.3 -w 2 6812:86::101 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
 m_wait_row_count mac_binding 1 ip="6812\:86\:\:101" logical_port="lr1-pub"
 
-M_NS_CHECK_EXEC([ovn-chassis-1], [ls1p1], [ping6 -q -c 3 -i 0.3 -w 2 6812:86::102 | FORMAT_PING], \
+M_NS_CHECK_EXEC([ovn-chassis-1], [ls1p1], [ping -6 -q -c 3 -i 0.3 -w 2 6812:86::102 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -3748,13 +4114,13 @@ M_NS_CHECK_EXEC([ovn-chassis-2], [ovn-ext2], [ping -q -c 3 -i 0.3 -w 2 172.18.86
 ])
 m_wait_row_count mac_binding 1 ip="172.18.86.101" logical_port="lr1-pub"
 
-M_NS_CHECK_EXEC([ovn-chassis-1], [ovn-ext1], [ping6 -q -c 3 -i 0.3 -w 2 6812:86::11 | FORMAT_PING], \
+M_NS_CHECK_EXEC([ovn-chassis-1], [ovn-ext1], [ping -6 -q -c 3 -i 0.3 -w 2 6812:86::11 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
 m_wait_row_count mac_binding 1 ip="6812\:86\:\:101" logical_port="lr1-pub"
 
-M_NS_CHECK_EXEC([ovn-chassis-2], [ovn-ext2], [ping6 -q -c 3 -i 0.3 -w 2 6812:86::11 | FORMAT_PING], \
+M_NS_CHECK_EXEC([ovn-chassis-2], [ovn-ext2], [ping -6 -q -c 3 -i 0.3 -w 2 6812:86::11 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -3764,7 +4130,7 @@ m_wait_row_count mac_binding 1 ip="6812\:86\:\:102" logical_port="lr1-pub"
 m_central_as ovn-sbctl --all destroy  mac_binding
 M_NS_CHECK_EXEC([ovn-chassis-2], [ovn-ext2], [ip -6 neigh del 6812:86::11 dev ext2 lladdr 0a:0a:56:33:02:11])
 
-M_NS_CHECK_EXEC([ovn-chassis-2], [ovn-ext2], [ping6 -q -c 3 -i 0.3 -w 2 6812:86::11 | FORMAT_PING], \
+M_NS_CHECK_EXEC([ovn-chassis-2], [ovn-ext2], [ping -6 -q -c 3 -i 0.3 -w 2 6812:86::11 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])

@@ -527,6 +527,11 @@ m4_define([OVN_CLEANUP_IC],[
     fi
 ])
 
+m4_define([CHECK_SCAPY],[
+    AT_SKIP_IF([test $HAVE_SCAPY = no])
+    start_scapy_server
+])
+
 m4_divert_push([PREPARE_TESTS])
 
 # ovn_init_db DATABASE [AZ]
@@ -1278,7 +1283,6 @@ hex_to_mac() {
 }
 
 send_garp() {
-    AT_SKIP_IF([test $HAVE_SCAPY = no])
     local hv=$1 inport=$2 op=$3 eth_src=$4 eth_dst=$5 spa=$6 tpa=$7
 
     local packet=$(fmt_pkt "Ether(dst='${eth_dst}', src='${eth_src}')/ \
@@ -1296,6 +1300,38 @@ send_na() {
                             ICMPv6NDOptDstLLAddr(lladdr='${hsrc}')")
     echo "${packet}"
     check as $hv ovs-appctl netdev-dummy/receive $dev $packet >&2
+}
+
+send_udp() {
+    local hv=$1 dev=$2 hdst=$3 hsrc=$4 idst=$5 isrc=$6
+    local packet=$(fmt_pkt "Ether(dst='${hdst}', src='${hsrc}')/ \
+                            IP(dst='${idst}', src='${isrc}')/UDP()")
+    check as $hv ovs-appctl netdev-dummy/receive $dev $packet
+}
+
+send_udp6() {
+    local hv=$1 dev=$2 hdst=$3 hsrc=$4 idst=$5 isrc=$6
+    local packet=$(fmt_pkt "Ether(dst='${hdst}', src='${hsrc}')/ \
+                            IPv6(dst='${idst}', src='${isrc}')/UDP()")
+    check as $hv ovs-appctl netdev-dummy/receive $dev $packet
+}
+
+dump_arp() {
+    local op=$1 eth_src=$2 eth_dst=$3 spa=$4 tpa=$5 hwdst=$6
+
+    local packet=$(fmt_pkt "Ether(dst='${eth_dst}', src='${eth_src}')/ \
+                      ARP(op=$op, hwsrc='${eth_src}', hwdst='${hwdst}', \
+                      psrc='${spa}', pdst='${tpa}')")
+    echo $packet
+}
+
+dump_ns() {
+    local hdst=$1 hsrc=$2 idst=$3 isrc=$4 tgt=$5
+    local packet=$(fmt_pkt "Ether(dst='${hdst}', src='${hsrc}')/ \
+                            IPv6(dst='${idst}', src='${isrc}')/ \
+                            ICMPv6ND_NS(tgt='${tgt}')/ \
+                            ICMPv6NDOptSrcLLAddr(lladdr='${hsrc}')")
+    echo $packet
 }
 
 # Wrapper on top of ovn-trace, stripping some things and storing the trace
@@ -1332,10 +1368,6 @@ ovn_trace_client() {
 #
 fmt_pkt() {
     ctlfile=$ovs_base/scapy.ctl
-    if [[ ! -S $ctlfile ]]; then
-        start_scapy_server
-    fi
-    while [[ ! -S $ctlfile ]]; do sleep 0.1; done
     ovs-appctl -t $ctlfile payload "$1"
 }
 
@@ -1348,6 +1380,7 @@ start_scapy_server() {
     flock -n $lockfile "$top_srcdir"/tests/scapy-server.py \
         --pidfile=$pidfile --unixctl=$ctlfile --log-file=$logfile --detach \
     && on_exit "test -e \"$pidfile\" && ovs-appctl -t $ctlfile exit"
+    OVS_WAIT_UNTIL([test -S "$ctlfile" && ovs-appctl -t "$ctlfile" version])
 }
 
 sleep_northd() {
@@ -1412,7 +1445,7 @@ stop_ovsdb_controller_updates() {
   echo Stopping updates from ovn-controller to ovsdb using port $TCP_PORT
   on_exit 'nft list tables | grep ovn-test && nft delete table ip ovn-test'
   # Report the test as skipped if proper nft related packages are not installed.
-  AT_SKIP_IF([! which nft])
+  AT_SKIP_IF([test $HAVE_NFT = no])
   AT_CHECK([nft add table ip ovn-test])
   AT_CHECK([nft 'add chain ip ovn-test INPUT { type filter hook input priority 0; policy accept; }'])
   AT_CHECK([nft add rule ip ovn-test INPUT tcp dport $TCP_PORT counter drop])
@@ -1423,6 +1456,17 @@ restart_ovsdb_controller_updates() {
   echo Restarting updates from ovn-controller to ovsdb
   AT_CHECK([nft list ruleset | grep $TCP_PORT], [0], [ignore])
   AT_CHECK([nft delete table ip ovn-test])
+}
+
+sleep_nb() {
+  echo NB going to sleep
+  AT_CHECK([kill -STOP $(cat ovn-nb/ovsdb-server.pid)])
+  on_exit "test -e ovn-nb/ovsdb-server.pid && kill -CONT $(cat ovn-nb/ovsdb-server.pid)"
+}
+
+wake_up_nb() {
+  echo NB waking up
+  AT_CHECK([kill -CONT $(cat ovn-nb/ovsdb-server.pid)])
 }
 
 trim_zeros() {
@@ -1501,7 +1545,6 @@ m4_define([TAG_TEST_NOT_UPGRADABLE], [
 
 m4_define([OVN_CHECK_SCAPY_EDNS_CLIENT_SUBNET_SUPPORT],
 [
-    AT_SKIP_IF([test $HAVE_SCAPY = no])
     AT_SKIP_IF([! echo "from scapy.layers.dns import EDNS0ClientSubnet" | python 2>&1 > /dev/null])
 ])
 

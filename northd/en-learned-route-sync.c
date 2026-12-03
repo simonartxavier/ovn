@@ -193,8 +193,8 @@ parse_route_from_sbrec_route(struct hmap *parsed_routes_out,
     struct ovn_port *out_port = NULL;
     if (!find_route_outport(lr_ports, route->logical_port->logical_port,
                             route->ip_prefix, route->nexthop,
-                            IN6_IS_ADDR_V4MAPPED(&prefix),
-                            false,
+                            IN6_IS_ADDR_V4MAPPED(nexthop),
+                            true,
                             &out_port, &lrp_addr_s)) {
         static struct vlog_rate_limit rl = VLOG_RATE_LIMIT_INIT(5, 1);
         VLOG_WARN_RL(&rl, "could not find output port %s for learned route "
@@ -235,15 +235,9 @@ routes_table_sync(
 
 static struct parsed_route *
 find_learned_route(const struct sbrec_learned_route *learned_route,
-                   const struct ovn_datapaths *lr_datapaths,
                    const struct hmap *routes)
 {
-    const struct ovn_datapath *od = ovn_datapath_from_sbrec(
-        NULL, &lr_datapaths->datapaths, learned_route->datapath);
-    if (!od) {
-        return NULL;
-    }
-    return parsed_route_lookup_by_source(od, ROUTE_SOURCE_LEARNED,
+    return parsed_route_lookup_by_source(ROUTE_SOURCE_LEARNED,
                                          &learned_route->header_, routes);
 }
 
@@ -278,8 +272,7 @@ learned_route_sync_sb_learned_route_change_handler(struct engine_node *node,
 
         if (sbrec_learned_route_is_deleted(changed_route)) {
             struct parsed_route *route = find_learned_route(
-                changed_route, &northd_data->lr_datapaths,
-                &data->parsed_routes);
+                changed_route, &data->parsed_routes);
             if (!route) {
                 goto fail;
             }

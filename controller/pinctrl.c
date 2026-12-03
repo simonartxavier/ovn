@@ -395,6 +395,7 @@ COVERAGE_DEFINE(pinctrl_drop_buffered_packets_map);
 COVERAGE_DEFINE(pinctrl_drop_controller_event);
 COVERAGE_DEFINE(pinctrl_drop_put_vport_binding);
 COVERAGE_DEFINE(pinctrl_notify_main_thread);
+COVERAGE_DEFINE(pinctrl_notify_handler_thread);
 COVERAGE_DEFINE(pinctrl_total_pin_pkts);
 
 struct empty_lb_backends_event {
@@ -812,32 +813,100 @@ pinctrl_find_prefixd_state(const struct flow *ip_flow, unsigned aid)
     return NULL;
 }
 
+static const struct dhcpv6_opt_header *
+next_dhcpv6_opt(const uint8_t *data, size_t opts_len,
+                size_t *len, size_t *opt_len)
+{
+    size_t len_inner = *len + sizeof(struct dhcpv6_opt_header);
+    if (len_inner > opts_len) {
+        return NULL;
+    }
+
+    const struct dhcpv6_opt_header *hdr =
+        (const struct dhcpv6_opt_header *) (data + *len);
+    len_inner += ntohs(hdr->len);
+    if (len_inner > opts_len) {
+        return NULL;
+    }
+
+    *len = len_inner;
+    *opt_len = sizeof *hdr + ntohs(hdr->len);
+    return hdr;
+}
+
+static void
+dhcpv6_opt_ia_na_parse_inner(const struct dhcpv6_opt_ia_na *ia_na,
+                             size_t opts_len,
+                             struct dhcpv6_opt_ia_prefix **ia_prefix,
+                             struct dhcpv6_opt_status **status)
+{
+    /* Check if there are at least some data. */
+    opts_len -= sizeof *ia_na;
+    if (!opts_len) {
+        return;
+    }
+
+    const uint8_t *opts_data = (uint8_t *) ia_na + sizeof *ia_na;
+    size_t len = 0, opt_len = 0;
+
+    const struct dhcpv6_opt_header *in_opt;
+    for (in_opt = next_dhcpv6_opt(opts_data, opts_len, &len, &opt_len);
+         in_opt;
+         in_opt = next_dhcpv6_opt(opts_data, opts_len,
+                                  &len, &opt_len)) {
+        switch (ntohs(in_opt->code)) {
+        case DHCPV6_OPT_IA_PREFIX: {
+            /* Consider only the first found option. */
+            if (*ia_prefix) {
+                break;
+            }
+
+            if (opt_len < sizeof(struct dhcpv6_opt_ia_prefix)) {
+                break;
+            }
+
+            *ia_prefix = (struct dhcpv6_opt_ia_prefix *) in_opt;
+            break;
+        }
+        case DHCPV6_OPT_STATUS_CODE: {
+            /* Consider only the first found option. */
+            if (*status) {
+                break;
+            }
+
+            if (opt_len < sizeof(struct dhcpv6_opt_status)) {
+                break;
+            }
+
+            *status = (struct dhcpv6_opt_status *) in_opt;
+            break;
+        }
+        default:
+            break;
+        }
+    }
+}
+
 static void
 pinctrl_parse_dhcpv6_advt(struct rconn *swconn, const struct flow *ip_flow,
-                          struct dp_packet *pkt_in, const struct match *md)
+                          const void *opts_data, size_t opts_len,
+                          const struct match *md)
 {
-    struct udp_header *udp_in = dp_packet_l4(pkt_in);
-    size_t dlen = MIN(ntohs(udp_in->udp_len), dp_packet_l4_size(pkt_in));
-    unsigned char *in_dhcpv6_data = (unsigned char *)(udp_in + 1);
-    uint8_t *data, *end = (uint8_t *)udp_in + dlen;
-    int len = 0, aid = 0;
+    size_t len = 0, opt_len = 0, data_len = 0;
+    int aid = 0;
 
-    data = xmalloc(dlen);
-    /* skip DHCPv6 common header */
-    in_dhcpv6_data += 4;
-    while (in_dhcpv6_data < end) {
-        struct dhcpv6_opt_header *in_opt =
-             (struct dhcpv6_opt_header *)in_dhcpv6_data;
-        int opt_len = sizeof *in_opt + ntohs(in_opt->len);
+    uint8_t *data = xmalloc(opts_len);
 
-        if (dlen < opt_len + len) {
-            goto out;
-        }
-
+    const struct dhcpv6_opt_header *in_opt;
+    for (in_opt = next_dhcpv6_opt(opts_data, opts_len, &len, &opt_len);
+         in_opt;
+         in_opt = next_dhcpv6_opt(opts_data, opts_len, &len, &opt_len)) {
         switch (ntohs(in_opt->code)) {
         case DHCPV6_OPT_IA_PD: {
+            if (opt_len < sizeof(struct dhcpv6_opt_ia_na)) {
+                break;
+            }
             struct dhcpv6_opt_ia_na *ia_na = (struct dhcpv6_opt_ia_na *)in_opt;
-            int orig_len = len, hdr_len = 0, size = sizeof *in_opt + 12;
             uint32_t t1 = ntohl(ia_na->t1), t2 = ntohl(ia_na->t2);
 
             if (t1 > t2 && t2 > 0) {
@@ -845,55 +914,49 @@ pinctrl_parse_dhcpv6_advt(struct rconn *swconn, const struct flow *ip_flow,
             }
 
             aid = ntohl(ia_na->iaid);
-            memcpy(&data[len], in_opt, size);
-            in_opt = (struct dhcpv6_opt_header *)(in_dhcpv6_data + size);
-            len += size;
 
-            while (size < opt_len) {
-                int flen = sizeof *in_opt + ntohs(in_opt->len);
+            memcpy(data + data_len, in_opt, sizeof *ia_na);
+            size_t ia_na_offset = data_len;
+            data_len += sizeof *ia_na;
 
-                if (dlen < flen + len) {
+            struct dhcpv6_opt_ia_prefix *ia_prefix = NULL;
+            struct dhcpv6_opt_status *status = NULL;
+            dhcpv6_opt_ia_na_parse_inner(ia_na, opt_len, &ia_prefix, &status);
+
+            if (ia_prefix) {
+                uint32_t plife_time = ntohl(ia_prefix->plife_time);
+                uint32_t vlife_time = ntohl(ia_prefix->vlife_time);
+
+                if (plife_time > vlife_time) {
                     goto out;
                 }
 
-                if (ntohs(in_opt->code) == DHCPV6_OPT_IA_PREFIX) {
-                    struct dhcpv6_opt_ia_prefix *ia_hdr =
-                        (struct dhcpv6_opt_ia_prefix *)in_opt;
-                    uint32_t plife_time = ntohl(ia_hdr->plife_time);
-                    uint32_t vlife_time = ntohl(ia_hdr->vlife_time);
-
-                    if (plife_time > vlife_time) {
-                        goto out;
-                    }
-
-                    memcpy(&data[len], in_opt, flen);
-                    hdr_len += flen;
-                    len += flen;
-                }
-                if (ntohs(in_opt->code) == DHCPV6_OPT_STATUS_CODE) {
-                   struct dhcpv6_opt_status *status;
-
-                   status = (struct dhcpv6_opt_status *)in_opt;
-                   if (ntohs(status->status_code)) {
-                       goto out;
-                   }
-                }
-                size += flen;
-                in_opt = (struct dhcpv6_opt_header *)(in_dhcpv6_data + size);
+                memcpy(data + data_len, ia_prefix, sizeof *ia_prefix);
+                data_len += sizeof *ia_prefix;
             }
-            in_opt = (struct dhcpv6_opt_header *)&data[orig_len];
-            in_opt->len = htons(hdr_len + 12);
+
+            if (status) {
+                if (ntohs(status->status_code)) {
+                    goto out;
+                }
+            }
+
+            /* Adjust the copied IA NA option header len. */
+            struct dhcpv6_opt_header *copied_hdr =
+                (struct dhcpv6_opt_header *) (data + ia_na_offset);
+            copied_hdr->len = htons(sizeof *ia_na - sizeof *copied_hdr +
+                                    (ia_prefix ? sizeof *ia_prefix : 0));
+
             break;
         }
         case DHCPV6_OPT_SERVER_ID_CODE:
         case DHCPV6_OPT_CLIENT_ID_CODE:
-            memcpy(&data[len], in_opt, opt_len);
-            len += opt_len;
+            memcpy(data + data_len, in_opt, opt_len);
+            data_len += opt_len;
             break;
         default:
             break;
         }
-        in_dhcpv6_data += opt_len;
     }
 
     struct ipv6_prefixd_state *pfd = pinctrl_find_prefixd_state(ip_flow, aid);
@@ -921,14 +984,14 @@ pinctrl_parse_dhcpv6_advt(struct rconn *swconn, const struct flow *ip_flow,
                                             &ip_flow->ipv6_dst,
                                             &in6addr_all_dhcp_agents,
                                             0, 0, 255,
-                                            len + UDP_HEADER_LEN + 4);
-    udp_h->udp_len = htons(len + UDP_HEADER_LEN + 4);
+                                            data_len + UDP_HEADER_LEN + 4);
+    udp_h->udp_len = htons(data_len + UDP_HEADER_LEN + 4);
     udp_h->udp_csum = 0;
     packet_set_udp_port(&packet, htons(546), htons(547));
 
     unsigned char *dhcp_hdr = (unsigned char *)(udp_h + 1);
     *dhcp_hdr = DHCPV6_MSG_TYPE_REQUEST;
-    memcpy(dhcp_hdr + 4, data, len);
+    memcpy(dhcp_hdr + 4, data, data_len);
 
     uint32_t csum = packet_csum_pseudoheader6(dp_packet_l3(&packet));
     csum = csum_continue(csum, udp_h, dp_packet_size(&packet) -
@@ -996,39 +1059,29 @@ pinctrl_prefixd_state_handler(const struct flow *ip_flow,
 }
 
 static void
-pinctrl_parse_dhcpv6_reply(struct dp_packet *pkt_in,
+pinctrl_parse_dhcpv6_reply(const void *opts_data, size_t opts_len,
                            const struct flow *ip_flow)
     OVS_REQUIRES(pinctrl_mutex)
 {
-    struct udp_header *udp_in = dp_packet_l4(pkt_in);
-    unsigned char *in_dhcpv6_data = (unsigned char *)(udp_in + 1);
-    size_t dlen = MIN(ntohs(udp_in->udp_len), dp_packet_l4_size(pkt_in));
     unsigned t1 = 0, t2 = 0, vlife_time = 0, plife_time = 0;
-    uint8_t *end = (uint8_t *) udp_in + dlen;
     uint8_t prefix_len = 0, uuid_len = 0;
     uint8_t uuid[DHCPV6_MAX_DUID_LEN];
     struct in6_addr ipv6 = in6addr_any;
+    size_t len = 0, opt_len = 0;
     bool status = false;
     unsigned aid = 0;
 
-    /* skip DHCPv6 common header */
-    in_dhcpv6_data += 4;
-
-    while (in_dhcpv6_data < end) {
-        struct dhcpv6_opt_header *in_opt =
-             (struct dhcpv6_opt_header *)in_dhcpv6_data;
-        int opt_len = sizeof *in_opt + ntohs(in_opt->len);
-
-        if (in_dhcpv6_data + opt_len > end) {
-            break;
-        }
-
+    const struct dhcpv6_opt_header *in_opt;
+    for (in_opt = next_dhcpv6_opt(opts_data, opts_len, &len, &opt_len);
+         in_opt;
+         in_opt = next_dhcpv6_opt(opts_data, opts_len, &len, &opt_len)) {
         switch (ntohs(in_opt->code)) {
         case DHCPV6_OPT_IA_PD: {
-            int size = sizeof *in_opt + 12;
-            in_opt = (struct dhcpv6_opt_header *)(in_dhcpv6_data + size);
+            if (opt_len < sizeof(struct dhcpv6_opt_ia_na)) {
+                break;
+            }
             struct dhcpv6_opt_ia_na *ia_na =
-                (struct dhcpv6_opt_ia_na *)in_dhcpv6_data;
+                (struct dhcpv6_opt_ia_na *) in_opt;
 
             aid = ntohl(ia_na->iaid);
             t1 = ntohl(ia_na->t1);
@@ -1037,30 +1090,25 @@ pinctrl_parse_dhcpv6_reply(struct dp_packet *pkt_in,
                 break;
             }
 
-            while (size < opt_len) {
-                if (ntohs(in_opt->code) == DHCPV6_OPT_IA_PREFIX) {
-                    struct dhcpv6_opt_ia_prefix *ia_hdr =
-                        (struct dhcpv6_opt_ia_prefix *)(in_dhcpv6_data + size);
+            struct dhcpv6_opt_ia_prefix *ia_hdr = NULL;
+            struct dhcpv6_opt_status *status_hdr = NULL;
+            dhcpv6_opt_ia_na_parse_inner(ia_na, opt_len, &ia_hdr, &status_hdr);
 
-                    plife_time = ntohl(ia_hdr->plife_time);
-                    vlife_time = ntohl(ia_hdr->vlife_time);
-                    if (plife_time > vlife_time) {
-                        break;
-                    }
-                    prefix_len = ia_hdr->plen;
-                    memcpy(&ipv6, &ia_hdr->ipv6, sizeof (struct in6_addr));
-                    status = true;
+            if (ia_hdr) {
+                plife_time = ntohl(ia_hdr->plife_time);
+                vlife_time = ntohl(ia_hdr->vlife_time);
+                if (plife_time > vlife_time) {
+                    break;
                 }
-                if (ntohs(in_opt->code) == DHCPV6_OPT_STATUS_CODE) {
-                   struct dhcpv6_opt_status *status_hdr;
+                prefix_len = ia_hdr->plen;
+                memcpy(&ipv6, &ia_hdr->ipv6, sizeof (struct in6_addr));
+                status = true;
+            }
 
-                   status_hdr = (struct dhcpv6_opt_status *)in_opt;
-                   if (ntohs(status_hdr->status_code)) {
-                       status = false;
-                   }
+            if (status_hdr) {
+                if (ntohs(status_hdr->status_code)) {
+                    status = false;
                 }
-                size += sizeof *in_opt + ntohs(in_opt->len);
-                in_opt = (struct dhcpv6_opt_header *)(in_dhcpv6_data + size);
             }
             break;
         }
@@ -1071,7 +1119,6 @@ pinctrl_parse_dhcpv6_reply(struct dp_packet *pkt_in,
         default:
             break;
         }
-        in_dhcpv6_data += opt_len;
     }
     if (status) {
         char prefix[INET6_ADDRSTRLEN + 1];
@@ -1098,14 +1145,20 @@ pinctrl_handle_dhcp6_server(struct rconn *swconn, const struct flow *ip_flow,
     }
 
     struct udp_header *udp_in = dp_packet_l4(pkt_in);
-    unsigned char *dhcp_hdr = (unsigned char *)(udp_in + 1);
+    size_t dlen = MIN(ntohs(udp_in->udp_len), dp_packet_l4_size(pkt_in));
+    if (dlen < UDP_HEADER_LEN + DHCPV6_HEADER_LEN) {
+        return;
+    }
 
-    switch (*dhcp_hdr) {
+    size_t opts_len = dlen - UDP_HEADER_LEN - DHCPV6_HEADER_LEN;
+    const struct dhcpv6_header *hdr = dp_packet_get_udp_payload(pkt_in);
+    switch (hdr->msg_type) {
     case DHCPV6_MSG_TYPE_ADVT:
-        pinctrl_parse_dhcpv6_advt(swconn, ip_flow, pkt_in, md);
+        pinctrl_parse_dhcpv6_advt(swconn, ip_flow, DHCPV6_PAYLOAD(hdr),
+                                  opts_len, md);
         break;
     case DHCPV6_MSG_TYPE_REPLY:
-        pinctrl_parse_dhcpv6_reply(pkt_in, ip_flow);
+        pinctrl_parse_dhcpv6_reply(DHCPV6_PAYLOAD(hdr), opts_len, ip_flow);
         break;
     default:
         break;
@@ -1664,7 +1717,8 @@ pinctrl_handle_icmp(struct rconn *swconn, const struct flow *ip_flow,
 
     if (get_dl_type(ip_flow) == htons(ETH_TYPE_IP)) {
         struct ip_header *in_ip = dp_packet_l3(pkt_in);
-        uint16_t in_ip_len = ntohs(in_ip->ip_tot_len);
+        uint16_t in_ip_len =
+            MIN(ntohs(in_ip->ip_tot_len), dp_packet_l3_size(pkt_in));
         if (in_ip_len < IP_HEADER_LEN) {
             static struct vlog_rate_limit rl = VLOG_RATE_LIMIT_INIT(1, 5);
             VLOG_WARN_RL(&rl,
@@ -1724,7 +1778,9 @@ pinctrl_handle_icmp(struct rconn *swconn, const struct flow *ip_flow,
         ih->icmp_csum = csum(ih, sizeof *ih + in_ip_len);
     } else {
         struct ovs_16aligned_ip6_hdr *in_ip = dp_packet_l3(pkt_in);
-        uint16_t in_ip_len = (uint16_t) sizeof *in_ip + ntohs(in_ip->ip6_plen);
+        uint16_t pkt_in_ip_len =
+            (uint16_t) sizeof *in_ip + ntohs(in_ip->ip6_plen);
+        uint16_t in_ip_len = MIN(pkt_in_ip_len, dp_packet_l3_size(pkt_in));
 
         const struct in6_addr *ip6_src =
             loopback ? &ip_flow->ipv6_dst : &ip_flow->ipv6_src;
@@ -2873,7 +2929,7 @@ exit:
 }
 
 static void
-encode_dhcpv6_server_id_opt(struct ofpbuf *opts, struct eth_addr *mac)
+encode_dhcpv6_server_id_opt(struct ofpbuf *opts, void *user_data)
 {
     /* The Server Identifier option carries a DUID
      * identifying a server between a client and a server.
@@ -2881,15 +2937,15 @@ encode_dhcpv6_server_id_opt(struct ofpbuf *opts, struct eth_addr *mac)
      *
      * We use DUID Based on Link-layer Address [DUID-LL].
      */
-    struct dhcpv6_opt_server_id *server_id =
-            ofpbuf_put_zeros(opts, sizeof *server_id);
-    *server_id = (struct dhcpv6_opt_server_id) {
-            .opt.code = htons(DHCPV6_OPT_SERVER_ID_CODE),
-            .opt.len = htons(DHCP6_OPT_SERVER_ID_LEN - DHCP6_OPT_HEADER_LEN),
-            .duid_type = htons(DHCPV6_DUID_LL),
-            .hw_type = htons(DHCPV6_HW_TYPE_ETH),
-            .mac = *mac
+    struct dhcpv6_opt_server_id server_id = {
+        .opt.code = htons(DHCPV6_OPT_SERVER_ID_CODE),
+        .opt.len = htons(DHCP6_OPT_SERVER_ID_LEN - DHCP6_OPT_HEADER_LEN),
+        .duid_type = htons(DHCPV6_DUID_LL),
+        .hw_type = htons(DHCPV6_HW_TYPE_ETH),
     };
+    memcpy(&server_id.mac, user_data, sizeof server_id.mac);
+
+    ofpbuf_put(opts, &server_id, sizeof server_id);
 }
 
 static bool
@@ -3060,6 +3116,8 @@ compose_dhcpv6_status(struct ofpbuf *userdata, struct ofpbuf *opts)
     return true;
 }
 
+#define DHCPV6_UC_PXE_OFFSET 2
+
 /* Called with in the pinctrl_handler thread context. */
 static void
 pinctrl_handle_put_dhcpv6_opts(
@@ -3102,16 +3160,17 @@ pinctrl_handle_put_dhcpv6_opts(
     }
 
     struct udp_header *in_udp = dp_packet_l4(pkt_in);
-    const uint8_t *in_dhcpv6_data = dp_packet_get_udp_payload(pkt_in);
-    if (!in_udp || !in_dhcpv6_data) {
+    size_t dlen = MIN(ntohs(in_udp->udp_len), dp_packet_l4_size(pkt_in));
+    if (dlen < UDP_HEADER_LEN + DHCPV6_HEADER_LEN) {
         VLOG_WARN_RL(&rl, "truncated dhcpv6 packet");
         goto exit;
     }
 
+    const struct dhcpv6_header *hdr = dp_packet_get_udp_payload(pkt_in);
+
     uint8_t out_dhcpv6_msg_type;
-    uint8_t in_dhcpv6_msg_type = *in_dhcpv6_data;
     bool status_only = false;
-    switch (in_dhcpv6_msg_type) {
+    switch (hdr->msg_type) {
     case DHCPV6_MSG_TYPE_SOLICIT:
         out_dhcpv6_msg_type = DHCPV6_MSG_TYPE_ADVT;
         break;
@@ -3132,8 +3191,6 @@ pinctrl_handle_put_dhcpv6_opts(
         /* Invalid or unsupported DHCPv6 message type */
         goto exit;
     }
-    /* Skip 4 bytes (message type (1 byte) + transaction ID (3 bytes). */
-    in_dhcpv6_data += 4;
     /* We need to extract IAID from the IA-NA option of the client's DHCPv6
      * solicit/request/confirm packet and copy the same IAID in the Server's
      * response.
@@ -3142,17 +3199,24 @@ pinctrl_handle_put_dhcpv6_opts(
      * */
     ovs_be32 iaid = 0;
     struct dhcpv6_opt_header const *in_opt_client_id = NULL;
-    size_t udp_len = ntohs(in_udp->udp_len);
-    size_t l4_len = dp_packet_l4_size(pkt_in);
-    uint8_t *end = (uint8_t *)in_udp + MIN(udp_len, l4_len);
     bool ipxe_req = false;
     uint8_t fqdn_flags = DHCPV6_FQDN_FLAGS_UNDEFINED;
-    while (in_dhcpv6_data < end) {
-        struct dhcpv6_opt_header const *in_opt =
-             (struct dhcpv6_opt_header *)in_dhcpv6_data;
-        switch(ntohs(in_opt->code)) {
+    size_t len = 0, opt_len = 0;
+    size_t opts_len = dlen - UDP_HEADER_LEN - DHCPV6_HEADER_LEN;
+
+    const struct dhcpv6_opt_header *in_opt;
+    for (in_opt = next_dhcpv6_opt(DHCPV6_PAYLOAD(hdr), opts_len,
+                                  &len, &opt_len);
+         in_opt;
+         in_opt = next_dhcpv6_opt(DHCPV6_PAYLOAD(hdr), opts_len,
+                                  &len, &opt_len)) {
+        switch (ntohs(in_opt->code)) {
         case DHCPV6_OPT_IA_NA_CODE:
         {
+            if (opt_len < sizeof(struct dhcpv6_opt_ia_na)) {
+                break;
+            }
+
             struct dhcpv6_opt_ia_na *opt_ia_na = (
                 struct dhcpv6_opt_ia_na *)in_opt;
             iaid = opt_ia_na->iaid;
@@ -3164,21 +3228,30 @@ pinctrl_handle_put_dhcpv6_opts(
             break;
 
         case DHCPV6_OPT_USER_CLASS: {
-            char *user_class = (char *)(in_opt + 1);
-            if (!strcmp(user_class + 2, "iPXE")) {
+            if (opt_len <
+                sizeof(struct dhcpv6_opt_header) + DHCPV6_UC_PXE_OFFSET + 4) {
+                break;
+            }
+
+            const char *user_class = DHCPV6_OPT_PAYLOAD(in_opt);
+            if (!strncmp(user_class + DHCPV6_UC_PXE_OFFSET, "iPXE", 4)) {
                 ipxe_req = true;
             }
             break;
         }
 
         case DHCPV6_OPT_FQDN_CODE:
-            fqdn_flags = *(in_dhcpv6_data + sizeof *in_opt);
+            if (opt_len <
+                sizeof(struct dhcpv6_opt_header) + sizeof(uint8_t)) {
+                break;
+            }
+
+            fqdn_flags = *(uint8_t *) DHCPV6_OPT_PAYLOAD(in_opt);
             break;
 
         default:
             break;
         }
-        in_dhcpv6_data += sizeof *in_opt + ntohs(in_opt->len);
     }
 
     if (!in_opt_client_id) {
@@ -3187,7 +3260,7 @@ pinctrl_handle_put_dhcpv6_opts(
         goto exit;
     }
 
-    if (!iaid && in_dhcpv6_msg_type != DHCPV6_MSG_TYPE_INFO_REQ) {
+    if (!iaid && hdr->msg_type != DHCPV6_MSG_TYPE_INFO_REQ) {
         VLOG_WARN_RL(&rl, "DHCPv6 option - IA NA not present in the "
                      "DHCPv6 packet");
         goto exit;
@@ -3880,6 +3953,7 @@ pinctrl_recv(struct rconn *swconn, const struct ofp_header *oh,
 static void
 notify_pinctrl_handler(void)
 {
+    COVERAGE_INC(pinctrl_notify_handler_thread);
     seq_change(pinctrl_handler_seq);
 }
 
@@ -3973,27 +4047,28 @@ pinctrl_handler(void *arg_)
         }
 
         if (lock_failed) {
-            /* Wait for 5 msecs before waking to avoid degrading the
-             * lock to a spinlock. */
+            /* Wait for 5 msecs before waking in case there isn't anything
+             * else to process. */
             poll_timer_wait(5);
-        } else {
-            rconn_run_wait(swconn);
-            rconn_recv_wait(swconn);
-            if (rconn_is_connected(swconn)) {
-                send_garp_rarp_wait(send_garp_rarp_time);
-                send_arp_nd_wait(send_arp_nd_time);
-                ipv6_ra_wait(send_ipv6_ra_time);
-                ip_mcast_querier_wait(send_mcast_query_time);
-                svc_monitors_wait(svc_monitors_next_run_time);
-                ipv6_prefixd_wait(send_prefixd_time);
-                bfd_monitor_wait(bfd_time);
-            }
-            seq_wait(pinctrl_handler_seq, new_seq);
-
-            latch_wait(&pctrl->pinctrl_thread_exit);
         }
 
+        rconn_run_wait(swconn);
+        rconn_recv_wait(swconn);
+        if (rconn_is_connected(swconn)) {
+            send_garp_rarp_wait(send_garp_rarp_time);
+            send_arp_nd_wait(send_arp_nd_time);
+            ipv6_ra_wait(send_ipv6_ra_time);
+            ip_mcast_querier_wait(send_mcast_query_time);
+            svc_monitors_wait(svc_monitors_next_run_time);
+            ipv6_prefixd_wait(send_prefixd_time);
+            bfd_monitor_wait(bfd_time);
+        }
+        seq_wait(pinctrl_handler_seq, new_seq);
+        latch_wait(&pctrl->pinctrl_thread_exit);
+
         ovsrcu_quiesce_start();
+        /* Wake-up periodicaly for coverage counters sync.*/
+        poll_timer_wait(1000);
         poll_block();
     }
 
@@ -5695,6 +5770,9 @@ ip_mcast_sync(struct ovsdb_idl_txn *ovnsb_idl_txn,
         struct ip_mcast_snoop_cfg cfg;
         bool flush_groups = false;
 
+        if (!get_local_datapath(local_datapaths, dp_key)) {
+            continue;
+        }
         ip_mcast_snoop_cfg_load(&cfg, ip_mcast);
         if (ip_mcast_snoop_state_update(dp_key, &cfg, &flush_groups)) {
             notify = true;
@@ -6410,17 +6488,27 @@ pinctrl_handle_nd_ns(struct rconn *swconn, const struct flow *ip_flow,
 
     /* We might be here without actually currently handling an IPv6 packet.
      * This can happen in the case where we route IPv4 packets over an IPv6
-     * link.
-     * In these cases we have no destination IPv6 address from the packet that
-     * we can reuse. But we receive the actual destination IPv6 address via
-     * userdata anyway, so what we pass to compose_nd_ns is irrelevant.
-     * This is just a hope since we do not parse the userdata. If we land here
-     * for whatever reason without being an IPv6 packet and without userdata we
-     * will send out a wrong packet.
-     */
+     * link (e.g. RFC 5549 / BGP unnumbered, where an IPv4 destination is
+     * resolved via an IPv6 link-local nexthop).
+     *
+     * In that case we have no destination IPv6 address in the trigger packet
+     * to reuse. compose_nd_ns() needs a valid destination so it can derive
+     * the correct solicited-node multicast (ff02::1:ff{addr[13:16]}) for
+     * eth.dst and ip6.dst -- userdata only sets nd.target on the new packet
+     * and does not rewrite ip6.dst, so a wrong ipv6_dst here egresses on the
+     * wire as-is.
+     *
+     * The fallback nd_ns logical flow in S_ROUTER_IN_ARP_REQUEST stores the
+     * actual IPv6 nexthop in xxreg0 (REG_NEXT_HOP_IPV6) before invoking the
+     * nd_ns action, so for the IPv4-over-IPv6 case read xxreg0 from the
+     * trigger packet's flow metadata. */
     struct in6_addr ipv6_dst = IN6ADDR_EXACT_INIT;
     if (get_dl_type(ip_flow) == htons(ETH_TYPE_IPV6)) {
         ipv6_dst = ip_flow->ipv6_dst;
+    } else {
+        ovs_be128 nexthop_be =
+            hton128(flow_get_xxreg(&pin->flow_metadata.flow, 0));
+        memcpy(&ipv6_dst, &nexthop_be, sizeof ipv6_dst);
     }
     compose_nd_ns(&packet, ip_flow->dl_src, &ipv6_src,
                   &ipv6_dst);
@@ -7137,16 +7225,16 @@ sync_svc_monitors(struct ovsdb_idl_txn *ovnsb_idl_txn,
             svc_mon->n_success = 0;
             svc_mon->n_failures = 0;
 
-            eth_addr_from_string(sb_svc_mon->src_mac, &svc_mon->src_mac);
-            ip46_parse(sb_svc_mon->src_ip, &svc_mon->src_ip);
-
             hmap_insert(&svc_monitors_map, &svc_mon->hmap_node, hash);
             ovs_list_push_back(&svc_monitors, &svc_mon->list_node);
             changed = true;
         }
 
+        eth_addr_from_string(sb_svc_mon->src_mac, &svc_mon->src_mac);
+        ip46_parse(sb_svc_mon->src_ip, &svc_mon->src_ip);
         svc_mon->sb_svc_mon = sb_svc_mon;
         svc_mon->ea = ea;
+
         if (!smap_equal(&svc_mon->options, &sb_svc_mon->options)) {
             smap_destroy(&svc_mon->options);
             smap_clone(&svc_mon->options, &sb_svc_mon->options);
@@ -7539,6 +7627,13 @@ pinctrl_check_bfd_msg(const struct flow *ip_flow, struct dp_packet *pkt_in)
     if (udp_hdr->udp_dst != htons(BFD_DEST_PORT)) {
         VLOG_DBG_RL(&rl, "BFD action on wrong UDP dst port (%"PRIx16")",
                     ntohs(udp_hdr->udp_dst));
+        return false;
+    }
+
+    size_t dlen = MIN(ntohs(udp_hdr->udp_len), dp_packet_l4_size(pkt_in));
+    if (dlen < UDP_HEADER_LEN + sizeof (struct bfd_msg)) {
+        VLOG_DBG_RL(&rl, "BFD action on malformed BFD msg (%"PRIxSIZE")",
+                    dlen);
         return false;
     }
 

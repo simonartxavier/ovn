@@ -886,6 +886,8 @@ main(int argc, char *argv[])
     ovsdb_idl_omit_alert(ovnnb_idl_loop.idl, &nbrec_nb_global_col_hv_cfg);
     ovsdb_idl_omit_alert(ovnnb_idl_loop.idl,
                          &nbrec_nb_global_col_hv_cfg_timestamp);
+    ovsdb_idl_omit_alert(ovnnb_idl_loop.idl,
+                         &nbrec_logical_router_port_col_status);
 
     /* Ignore northbound external IDs, except for logical switch, router and
      * their ports, for which the external IDs are propagated to corresponding
@@ -1119,10 +1121,18 @@ main(int argc, char *argv[])
 
                 /* Make sure we don't bump the next_cfg when we shouldn't.
                  * This should prevent ovn-nbctl sync calls to return before
-                 * the SB updates are actually done. */
+                 * the SB updates are actually done.
+                 *
+                 * Track that the abort was intentional so we can distinguish
+                 * it from a real commit failure below; otherwise the abort
+                 * would feed back into the force-recompute path, creating a
+                 * busy loop whenever NB.nb_cfg keeps advancing but the
+                 * engine produces no SB activity. */
+                bool ovnsb_txn_aborted_intentionally = false;
                 if (!activity && ovnsb_txn &&
                     ovnsb_idl_loop.cur_cfg != ovnsb_idl_loop.next_cfg) {
                     ovsdb_idl_txn_abort(ovnsb_txn);
+                    ovnsb_txn_aborted_intentionally = true;
                 }
 
                 /* If there are any errors, we force a full recompute in order
@@ -1133,7 +1143,8 @@ main(int argc, char *argv[])
                     inc_proc_northd_force_recompute_immediate();
                 }
 
-                if (!ovsdb_idl_loop_commit_and_wait(&ovnsb_idl_loop)) {
+                if (!ovsdb_idl_loop_commit_and_wait(&ovnsb_idl_loop) &&
+                    !ovnsb_txn_aborted_intentionally) {
                     VLOG_INFO("OVNSB commit failed, "
                               "force recompute next time.");
                     inc_proc_northd_force_recompute_immediate();
@@ -1169,7 +1180,7 @@ main(int argc, char *argv[])
             ovsdb_idl_wait(ovnsb_idl_loop.idl);
 
             /* Force a full recompute next time we become active. */
-            inc_proc_northd_force_recompute_immediate();
+            inc_proc_northd_force_recompute();
         }
 
         if (clear_idl_track) {
@@ -1237,6 +1248,7 @@ ovn_northd_pause(struct unixctl_conn *conn, int argc OVS_UNUSED,
     struct northd_state  *state = state_;
     state->paused = true;
 
+    poll_immediate_wake();
     unixctl_command_reply(conn, NULL);
 }
 

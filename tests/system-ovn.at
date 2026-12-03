@@ -275,13 +275,13 @@ check ovn-nbctl --wait=hv sync
 OVS_WAIT_UNTIL([ovs-ofctl dump-flows br-int | grep 'nat(src=fd30::1)'])
 
 # 'alice1' should be able to ping 'foo1' directly.
-NS_CHECK_EXEC([alice1], [ping6 -q -c 3 -i 0.3 -w 2 fd11::2 | FORMAT_PING], \
+NS_CHECK_EXEC([alice1], [ping -6 -q -c 3 -i 0.3 -w 2 fd11::2 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
 
 # North-South DNAT: 'alice1' should also be able to ping 'foo1' via fd30::2
-NS_CHECK_EXEC([alice1], [ping6 -q -c 3 -i 0.3 -w 2 fd30::2 | FORMAT_PING], \
+NS_CHECK_EXEC([alice1], [ping -6 -q -c 3 -i 0.3 -w 2 fd30::2 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -295,7 +295,7 @@ icmpv6,orig=(src=fd21::2,dst=fd30::2,id=<cleared>,type=128,code=0),reply=(src=fd
 
 # South-North SNAT: 'bar1' pings 'alice1'. But 'alice1' receives traffic
 # from fd30::1
-NS_CHECK_EXEC([bar1], [ping6 -q -c 3 -i 0.3 -w 2 fd21::2 | FORMAT_PING], \
+NS_CHECK_EXEC([bar1], [ping -6 -q -c 3 -i 0.3 -w 2 fd21::2 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -316,7 +316,7 @@ check ovn-nbctl --wait=hv sync
 AT_CHECK([ovs-appctl dpctl/flush-conntrack])
 
 # East-west DNAT and SNAT: 'bar1' pings fd30::2. 'foo1' receives it.
-NS_CHECK_EXEC([bar1], [ping6 -q -c 3 -i 0.3 -w 2 fd30::2 | FORMAT_PING], \
+NS_CHECK_EXEC([bar1], [ping -6 -q -c 3 -i 0.3 -w 2 fd30::2 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -918,7 +918,7 @@ check ovn-nbctl --wait=hv sync
 OVS_WAIT_UNTIL([ovs-ofctl dump-flows br-int | grep 'nat(src=fd40::4)'])
 
 # North-South DNAT: 'alice1' should be able to ping 'foo1' via fd30::2
-NS_CHECK_EXEC([alice1], [ping6 -q -c 3 -i 0.3 -w 2 fd40::2 | FORMAT_PING], \
+NS_CHECK_EXEC([alice1], [ping -6 -q -c 3 -i 0.3 -w 2 fd40::2 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -936,7 +936,7 @@ icmpv6,orig=(src=fd30::3,dst=fd11::2,id=<cleared>,type=128,code=0),reply=(src=fd
 ])
 
 # North-South DNAT: 'bob1' should be able to ping 'foo1' via fd40::3
-NS_CHECK_EXEC([bob1], [ping6 -q -c 3 -i 0.3 -w 2 fd40::3 | FORMAT_PING], \
+NS_CHECK_EXEC([bob1], [ping -6 -q -c 3 -i 0.3 -w 2 fd40::3 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -955,7 +955,7 @@ icmpv6,orig=(src=fd30::4,dst=fd11::2,id=<cleared>,type=128,code=0),reply=(src=fd
 
 # South-North SNAT: 'bar1' pings 'bob1'. But 'bob1' receives traffic
 # from fd40::4
-NS_CHECK_EXEC([bar1], [ping6 -q -c 3 -i 0.3 -w 2 fd30::4 | FORMAT_PING], \
+NS_CHECK_EXEC([bar1], [ping -6 -q -c 3 -i 0.3 -w 2 fd30::4 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -968,7 +968,7 @@ icmpv6,orig=(src=fd12::2,dst=fd30::4,id=<cleared>,type=128,code=0),reply=(src=fd
 
 # South-North SNAT: 'foo1' pings 'alice1'. But 'alice1' receives traffic
 # from fd40::1
-NS_CHECK_EXEC([foo1], [ping6 -q -c 3 -i 0.3 -w 2 fd30::3 | FORMAT_PING], \
+NS_CHECK_EXEC([foo1], [ping -6 -q -c 3 -i 0.3 -w 2 fd30::3 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -1179,7 +1179,7 @@ NS_CHECK_EXEC([alice1], [ping -q -c 3 -i 0.3 -w 2 30.0.0.2 | FORMAT_PING], \
 ])
 
 # North-South DNAT: 'alice16' should be able to ping 'foo16' via fd30::2
-NS_CHECK_EXEC([alice16], [ping6 -q -c 3 -i 0.3 -w 2 fd40::2 | FORMAT_PING], \
+NS_CHECK_EXEC([alice16], [ping -6 -q -c 3 -i 0.3 -w 2 fd40::2 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -1212,7 +1212,7 @@ NS_CHECK_EXEC([bob1], [ping -q -c 3 -i 0.3 -w 2 30.0.0.3 | FORMAT_PING], \
 ])
 
 # North-South DNAT: 'bob16' should be able to ping 'foo16' via fd40::3
-NS_CHECK_EXEC([bob16], [ping6 -q -c 3 -i 0.3 -w 2 fd40::3 | FORMAT_PING], \
+NS_CHECK_EXEC([bob16], [ping -6 -q -c 3 -i 0.3 -w 2 fd40::3 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -1247,7 +1247,7 @@ NS_CHECK_EXEC([bar1], [ping -q -c 3 -i 0.3 -w 2 172.16.1.4 | FORMAT_PING], \
 ])
 # South-North SNAT: 'bar16' pings 'bob16'. But 'bob16' receives traffic
 # from fd40::4
-NS_CHECK_EXEC([bar16], [ping6 -q -c 3 -i 0.3 -w 2 fd30::4 | FORMAT_PING], \
+NS_CHECK_EXEC([bar16], [ping -6 -q -c 3 -i 0.3 -w 2 fd30::4 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -1271,7 +1271,7 @@ NS_CHECK_EXEC([foo1], [ping -q -c 3 -i 0.3 -w 2 172.16.1.3 | FORMAT_PING], \
 
 # South-North SNAT: 'foo16' pings 'alice16'. But 'alice16' receives traffic
 # from fd40::1
-NS_CHECK_EXEC([foo16], [ping6 -q -c 3 -i 0.3 -w 2 fd30::3 | FORMAT_PING], \
+NS_CHECK_EXEC([foo16], [ping -6 -q -c 3 -i 0.3 -w 2 fd30::3 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -1400,7 +1400,7 @@ check ovn-nbctl --wait=hv sync
 
 OVS_WAIT_FOR_OUTPUT([
     for i in `seq 1 20`; do
-        ip netns exec foo1 wget 30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
+        ip netns exec foo1 wget http://30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
     done
     ovs-appctl dpctl/dump-conntrack | FORMAT_CT(30.0.0.1) | \
       sed -e 's/zone=[[0-9]]*/zone=<cleared>/'], [0], [dnl
@@ -1419,7 +1419,7 @@ dnl in 0.3% of cases, so run a few times.
 
 OVS_WAIT_FOR_OUTPUT([
     for i in `seq 1 20`; do
-        ip netns exec foo1 wget 30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
+        ip netns exec foo1 wget http://30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
     done
     ovs-appctl dpctl/dump-conntrack | FORMAT_CT(30.0.0.1) | \
       sed -e 's/zone=[[0-9]]*/zone=<cleared>/'], [0], [dnl
@@ -1432,7 +1432,7 @@ dnl Should work with the virtual IP 30.0.0.3 address through NAT
 dnl Each server should have at least one connection.
 OVS_WAIT_FOR_OUTPUT([
     for i in `seq 1 20`; do
-        ip netns exec foo1 wget 30.0.0.3 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
+        ip netns exec foo1 wget http://30.0.0.3 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
     done
     ovs-appctl dpctl/dump-conntrack | FORMAT_CT(30.0.0.3) | \
       sed -e 's/zone=[[0-9]]*/zone=<cleared>/'], [0], [dnl
@@ -1445,7 +1445,7 @@ dnl Test load-balancing that includes L4 ports in NAT.
 dnl Each server should have at least one connection.
 OVS_WAIT_FOR_OUTPUT([
     for i in `seq 1 20`; do
-        ip netns exec foo1 wget 30.0.0.2:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
+        ip netns exec foo1 wget http://30.0.0.2:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
     done
     ovs-appctl dpctl/dump-conntrack | FORMAT_CT(30.0.0.2) | \
       sed -e 's/zone=[[0-9]]*/zone=<cleared>/'], [0], [dnl
@@ -1467,7 +1467,7 @@ dnl Test load-balancing that includes L4 ports in NAT.
 dnl Each server should have at least one connection.
 OVS_WAIT_FOR_OUTPUT([
     for i in `seq 1 20`; do
-        ip netns exec foo1 wget 30.0.0.2:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
+        ip netns exec foo1 wget http://30.0.0.2:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
     done
     ovs-appctl dpctl/dump-conntrack | FORMAT_CT(30.0.0.2) | \
       sed -e 's/zone=[[0-9]]*/zone=<cleared>/'], [0], [dnl
@@ -1894,7 +1894,7 @@ dnl Test load-balancing that includes L4 ports in NAT.
 dnl Each server should have at least one connection.
 OVS_WAIT_FOR_OUTPUT([
     for i in $(seq 1 20); do
-        NS_EXEC([foo1], [wget 30.0.0.1:8080 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+        NS_EXEC([foo1], [wget http://30.0.0.1:8080 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
     done
     ovs-appctl dpctl/dump-conntrack | FORMAT_CT(30.0.0.1) | \
       sed -e 's/zone=[[0-9]]*/zone=<cleared>/'], [0], [dnl
@@ -1929,7 +1929,7 @@ AT_CHECK([ovs-appctl dpctl/flush-conntrack])
 # Each server should have at least one connection.
 OVS_WAIT_FOR_OUTPUT([
     for i in $(seq 1 20); do
-        NS_EXEC([foo1], [wget 30.0.0.1:8080 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+        NS_EXEC([foo1], [wget http://30.0.0.1:8080 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
     done
     ovs-appctl dpctl/dump-conntrack | FORMAT_CT(30.0.0.1) | \
       sed -e 's/zone=[[0-9]]*/zone=<cleared>/'], [0], [dnl
@@ -2093,7 +2093,7 @@ OVS_START_L7([foo4], [http])
 dnl Should work with the virtual IP address through NAT
 OVS_WAIT_FOR_OUTPUT([
 for i in `seq 1 10`; do
-    NS_EXEC([foo1], [wget 30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+    NS_EXEC([foo1], [wget http://30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
 done
 
 dnl Each server should have at least one connection.
@@ -2107,7 +2107,7 @@ tcp,orig=(src=192.168.1.2,dst=30.0.0.1,sport=<cleared>,dport=<cleared>),reply=(s
 dnl Test load-balancing that includes L4 ports in NAT.
 OVS_WAIT_FOR_OUTPUT([
 for i in `seq 1 10`; do
-    NS_EXEC([foo1], [wget 30.0.0.2:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+    NS_EXEC([foo1], [wget http://30.0.0.2:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
 done
 
 dnl Each server should have at least one connection.
@@ -2347,7 +2347,7 @@ check ovs-appctl dpctl/flush-conntrack
 dnl Should work with the virtual IP address through NAT
 OVS_WAIT_FOR_OUTPUT([
 for i in `seq 1 10`; do
-    NS_EXEC([alice1], [wget 30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+    NS_EXEC([alice1], [wget http://30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
 done
 
 dnl Each server should have at least one connection.
@@ -2361,7 +2361,7 @@ check ovs-appctl dpctl/flush-conntrack
 OVS_WAIT_FOR_OUTPUT([
 dnl Test load-balancing that includes L4 ports in NAT.
 for i in `seq 1 10`; do
-    NS_EXEC([alice1], [wget 30.0.0.2:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+    NS_EXEC([alice1], [wget http://30.0.0.2:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
 done
 
 dnl Each server should have at least one connection.
@@ -2410,7 +2410,7 @@ tcp,orig=(src=172.16.1.2,dst=192.168.2.2,sport=<cleared>,dport=<cleared>),reply=
 dnl Test load-balancing that includes L4 ports in NAT.
 OVS_WAIT_FOR_OUTPUT_UNQUOTED([
 for i in `seq 1 10`; do
-    NS_EXEC([alice1], [wget 30.0.0.2:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+    NS_EXEC([alice1], [wget http://30.0.0.2:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
 done
 
 dnl Each server should have at least one connection.
@@ -2451,7 +2451,7 @@ tcp,orig=(src=172.16.1.2,dst=192.168.2.2,sport=<cleared>,dport=<cleared>),reply=
 
 OVS_WAIT_FOR_OUTPUT_UNQUOTED([
 for i in `seq 1 10`; do
-    NS_EXEC([alice1], [wget 30.0.0.2:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+    NS_EXEC([alice1], [wget http://30.0.0.2:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
 done
 
 dnl Each server should have at least one connection.
@@ -2536,7 +2536,7 @@ check ovn-nbctl --wait=hv sync
 
 for i in $(seq 1 5); do
     echo Request $i
-    NS_CHECK_EXEC([client], [wget 172.16.1.100 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+    NS_CHECK_EXEC([client], [wget http://172.16.1.100 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
 done
 
 # Now send the traffic from client to the VIP - 172.16.1.150
@@ -2545,7 +2545,7 @@ check ovn-nbctl --wait=hv sync
 
 for i in $(seq 1 5); do
     echo Request $i
-    NS_CHECK_EXEC([client], [wget 172.16.1.150 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+    NS_CHECK_EXEC([client], [wget http://172.16.1.150 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
 done
 
 OVN_CLEANUP_CONTROLLER([hv1])
@@ -2851,7 +2851,7 @@ tcp,orig=(src=172.16.1.3,dst=192.168.2.2,sport=<cleared>,dport=<cleared>),reply=
 
 OVS_WAIT_FOR_OUTPUT_UNQUOTED([
 for i in `seq 1 10`; do
-    NS_EXEC([alice1], [wget 30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+    NS_EXEC([alice1], [wget http://30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
 done
 
 dnl Each server should have at least one connection.
@@ -3227,7 +3227,7 @@ tcp,orig=(src=fd72::3,dst=fd12::2,sport=<cleared>,dport=<cleared>),reply=(src=fd
 
 OVS_WAIT_FOR_OUTPUT_UNQUOTED([
 for i in `seq 1 10`; do
-    NS_EXEC([alice1], [wget 30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+    NS_EXEC([alice1], [wget http://30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
     NS_EXEC([alice16], [wget http://[[fd30::1]] -t 5 -T 1 --retry-connrefused -v -o wget${i}_6.log])
 done
 
@@ -3355,7 +3355,7 @@ OVS_START_L7([bar1], [http])
 dnl Should work with the virtual IP address through NAT
 OVS_WAIT_FOR_OUTPUT_UNQUOTED([
 for i in `seq 1 10`; do
-    NS_EXEC([alice1], [wget 172.16.1.10 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+    NS_EXEC([alice1], [wget http://172.16.1.10 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
 done
 
 dnl Each server should have at least one connection.
@@ -3368,7 +3368,7 @@ tcp,orig=(src=172.16.1.2,dst=172.16.1.10,sport=<cleared>,dport=<cleared>),reply=
 dnl Test load-balancing that includes L4 ports in NAT.
 OVS_WAIT_FOR_OUTPUT_UNQUOTED([
 for i in `seq 1 10`; do
-    NS_EXEC([alice1], [wget 172.16.1.11:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+    NS_EXEC([alice1], [wget http://172.16.1.11:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
 done
 
 dnl Each server should have at least one connection.
@@ -4537,7 +4537,7 @@ OVS_WAIT_UNTIL(
 #dnl Each server should have at least one connection.
 OVS_WAIT_FOR_OUTPUT([
     for i in `seq 1 10`; do
-        NS_EXEC([sw0-p2], [wget 10.0.0.10 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+        NS_EXEC([sw0-p2], [wget http://10.0.0.10 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
     done
 
     ovs-appctl dpctl/dump-conntrack | FORMAT_CT(10.0.0.10) | \
@@ -4562,7 +4562,7 @@ ovs-appctl dpctl/flush-conntrack
 # From sw0-p2 send traffic to vip - 10.0.0.10
 for i in `seq 1 20`; do
     echo Request $i
-    NS_CHECK_EXEC([sw0-p2], [wget 10.0.0.10 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+    NS_CHECK_EXEC([sw0-p2], [wget http://10.0.0.10 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
 done
 
 AT_CHECK([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(10.0.0.10) | \
@@ -4627,9 +4627,12 @@ OVS_WAIT_UNTIL([
     test "${n_reset}" = "1"
 ])
 
+ovn-appctl coverage/show > ovn_counters
+AT_CHECK([test 50 -gt $(ovn-appctl -t ovn-controller coverage/read-counter pinctrl_notify_handler_thread)], [0])
+
 # Check that we do not get too many immediate wake up.
 # Tolerate a few for any race conditions.
-AT_CHECK([test 5 -gt `cat ovn-controller.log | \
+AT_CHECK([test 5 -gt `grep ovn_pinctrl0 ovn-controller.log | \
 grep -c "wakeup due to 0-ms timeout at controller/pinctrl.c:"`])
 
 OVN_CLEANUP_CONTROLLER([hv1])
@@ -5017,6 +5020,7 @@ NETNS_DAEMONIZE([lsp1], [nc -u -l 192.168.0.101 4042], [lsp1_udp.pid])
 NETNS_DAEMONIZE([lsp1], [nc -l -k 192.168.0.101 4043], [lsp1_non_lb.pid])
 
 # Send the packet to VIP from private network.
+NETNS_START_TCPDUMP([lsp1], [-nnnei lsp1], [lsp1])
 NS_CHECK_EXEC([lsp1], [nc -z 192.168.0.1 8080], [0], [ignore], [ignore])
 
 # Udp connections
@@ -5030,6 +5034,17 @@ tcp,orig=(src=192.168.0.101,dst=192.168.0.1,sport=<cleared>,dport=<cleared>),rep
 udp,orig=(src=192.168.0.101,dst=192.168.0.1,sport=<cleared>,dport=<cleared>),reply=(src=192.168.0.101,dst=192.168.0.101,sport=<cleared>,dport=<cleared>),zone=<cleared>,mark=2
 ])
 
+AT_CHECK([ovs-appctl dpctl/flush-conntrack])
+
+# Do the same sending a packet.
+NS_CHECK_EXEC([lsp1], [echo a | nc 192.168.0.1 8080], [0], [ignore], [ignore])
+
+# Check conntrack zone of lsp1 has tcp entry for lb
+AT_CHECK([ovs-appctl dpctl/dump-conntrack zone=$zone_lsp1_id | \
+FORMAT_CT(192.168.0.1) | \
+sed -e 's/zone=[[0-9]]*/zone=<cleared>/'], [0], [dnl
+tcp,orig=(src=192.168.0.101,dst=192.168.0.1,sport=<cleared>,dport=<cleared>),reply=(src=192.168.0.101,dst=192.168.0.101,sport=<cleared>,dport=<cleared>),zone=<cleared>,mark=2,protoinfo=(state=<cleared>)
+])
 AT_CHECK([ovs-appctl dpctl/flush-conntrack])
 
 # Check that internal traffic not related to lb doesn't create conntrack records
@@ -6267,7 +6282,8 @@ NS_CHECK_EXEC([alice1], [ping -q -c 3 -i 0.3 -w 2 172.16.0.1 | FORMAT_PING], \
 AT_CHECK([ovs-appctl dpctl/dump-conntrack | grep 0x401020500000000 | FORMAT_CT(172.16.0.1) | \
 sed -e 's/zone=[[0-9]]*/zone=<cleared>/' |
 sed -e 's/mark=[[0-9]]*/mark=<cleared>/' | sort], [0], [dnl
-tcp,orig=(src=172.16.0.1,dst=10.0.0.2,sport=<cleared>,dport=<cleared>),reply=(src=10.0.0.2,dst=172.16.0.1,sport=<cleared>,dport=<cleared>),zone=<cleared>,mark=<cleared>,labels=0x401020500000000,protoinfo=(state=<cleared>)
+icmp,orig=(src=10.0.0.2,dst=172.16.0.1,id=<cleared>,type=8,code=0),reply=(src=172.16.0.1,dst=10.0.0.2,id=<cleared>,type=0,code=0),zone=<cleared>,mark=<cleared>,labels=0x401020500000000
+tcp,orig=(src=10.0.0.2,dst=172.16.0.1,sport=<cleared>,dport=<cleared>),reply=(src=172.16.0.1,dst=10.0.0.2,sport=<cleared>,dport=<cleared>),zone=<cleared>,mark=<cleared>,labels=0x401020500000000,protoinfo=(state=<cleared>)
 ])
 
 # Now remove one ECMP route and check that traffic is still being conntracked.
@@ -6283,7 +6299,8 @@ NS_CHECK_EXEC([alice1], [ping -q -c 3 -i 0.3 -w 2 172.16.0.1 | FORMAT_PING], \
 AT_CHECK([ovs-appctl dpctl/dump-conntrack | grep 0x401020500000000 | FORMAT_CT(172.16.0.1) | \
 sed -e 's/zone=[[0-9]]*/zone=<cleared>/' |
 sed -e 's/mark=[[0-9]]*/mark=<cleared>/' | sort], [0], [dnl
-tcp,orig=(src=172.16.0.1,dst=10.0.0.2,sport=<cleared>,dport=<cleared>),reply=(src=10.0.0.2,dst=172.16.0.1,sport=<cleared>,dport=<cleared>),zone=<cleared>,mark=<cleared>,labels=0x401020500000000,protoinfo=(state=<cleared>)
+icmp,orig=(src=10.0.0.2,dst=172.16.0.1,id=<cleared>,type=8,code=0),reply=(src=172.16.0.1,dst=10.0.0.2,id=<cleared>,type=0,code=0),zone=<cleared>,mark=<cleared>,labels=0x401020500000000
+tcp,orig=(src=10.0.0.2,dst=172.16.0.1,sport=<cleared>,dport=<cleared>),reply=(src=172.16.0.1,dst=10.0.0.2,sport=<cleared>,dport=<cleared>),zone=<cleared>,mark=<cleared>,labels=0x401020500000000,protoinfo=(state=<cleared>)
 ])
 
 OVN_CLEANUP_CONTROLLER([hv1])
@@ -6492,7 +6509,8 @@ NS_CHECK_EXEC([alice1], [ping -q -c 3 -i 0.3 -w 2 fd07::1 | FORMAT_PING], \
 AT_CHECK([ovs-appctl dpctl/dump-conntrack | grep 0x1001020400000000 | FORMAT_CT(fd07::1) | \
 sed -e 's/zone=[[0-9]]*/zone=<cleared>/' |
 sed -e 's/mark=[[0-9]]*/mark=<cleared>/' | sort], [0], [dnl
-tcp,orig=(src=fd07::1,dst=fd01::2,sport=<cleared>,dport=<cleared>),reply=(src=fd01::2,dst=fd07::1,sport=<cleared>,dport=<cleared>),zone=<cleared>,mark=<cleared>,labels=0x1001020400000000,protoinfo=(state=<cleared>)
+icmpv6,orig=(src=fd01::2,dst=fd07::1,id=<cleared>,type=128,code=0),reply=(src=fd07::1,dst=fd01::2,id=<cleared>,type=129,code=0),zone=<cleared>,mark=<cleared>,labels=0x1001020400000000
+tcp,orig=(src=fd01::2,dst=fd07::1,sport=<cleared>,dport=<cleared>),reply=(src=fd07::1,dst=fd01::2,sport=<cleared>,dport=<cleared>),zone=<cleared>,mark=<cleared>,labels=0x1001020400000000,protoinfo=(state=<cleared>)
 ])
 
 # Now remove one ECMP route and check that traffic is still being conntracked.
@@ -6508,7 +6526,8 @@ NS_CHECK_EXEC([alice1], [ping -q -c 3 -i 0.3 -w 2 fd07::1 | FORMAT_PING], \
 AT_CHECK([ovs-appctl dpctl/dump-conntrack | grep 0x1001020400000000 | FORMAT_CT(fd07::1) | \
 sed -e 's/zone=[[0-9]]*/zone=<cleared>/' |
 sed -e 's/mark=[[0-9]]*/mark=<cleared>/' | sort], [0], [dnl
-tcp,orig=(src=fd07::1,dst=fd01::2,sport=<cleared>,dport=<cleared>),reply=(src=fd01::2,dst=fd07::1,sport=<cleared>,dport=<cleared>),zone=<cleared>,mark=<cleared>,labels=0x1001020400000000,protoinfo=(state=<cleared>)
+icmpv6,orig=(src=fd01::2,dst=fd07::1,id=<cleared>,type=128,code=0),reply=(src=fd07::1,dst=fd01::2,id=<cleared>,type=129,code=0),zone=<cleared>,mark=<cleared>,labels=0x1001020400000000
+tcp,orig=(src=fd01::2,dst=fd07::1,sport=<cleared>,dport=<cleared>),reply=(src=fd07::1,dst=fd01::2,sport=<cleared>,dport=<cleared>),zone=<cleared>,mark=<cleared>,labels=0x1001020400000000,protoinfo=(state=<cleared>)
 ])
 
 OVN_CLEANUP_CONTROLLER([hv1])
@@ -7412,7 +7431,7 @@ AT_CLEANUP
 OVN_FOR_EACH_NORTHD([
 AT_SETUP([ovn -- CoPP])
 AT_SKIP_IF([test $HAVE_TCPDUMP = no])
-AT_SKIP_IF([test $HAVE_SCAPY = no])
+CHECK_SCAPY
 AT_KEYWORDS([ovn-copp])
 
 ovn_start
@@ -7474,8 +7493,9 @@ reject: acl-meter
 ])
 
 ip netns exec sw01 scapy -H <<-EOF
-p = IP(src="192.168.1.2", dst="192.168.1.1") / UDP(dport = 12345) / Raw(b"X"*64)
-send (p, iface='sw01', loop = 0, verbose = 0, count = 20)
+p = Ether(src="f0:00:00:01:02:03", dst="00:00:01:01:02:03") / \
+    IP(src="192.168.1.2", dst="192.168.1.1") / UDP(dport = 12345) / Raw(b"X"*64)
+sendp(p, iface='sw01', loop = 0, verbose = 0, count = 20)
 EOF
 
 # 1pps
@@ -7491,8 +7511,9 @@ NETNS_START_TCPDUMP([sw01], [-n -i sw01 icmp -Q in], [reject])
 check ovn-nbctl --may-exist --wait=hv meter-add acl-meter drop 5 pktps 0
 OVS_WAIT_UNTIL([ovs-ofctl -O OpenFlow15 meter-stats br-int | grep -q packet_count:0])
 ip netns exec sw01 scapy -H <<-EOF
-p = IP(src="192.168.1.2", dst="192.168.1.1") / UDP(dport = 12345) / Raw(b"X"*64)
-send (p, iface='sw01', loop = 0, verbose = 0, count = 40)
+p = Ether(src="f0:00:00:01:02:03", dst="00:00:01:01:02:03") / \
+    IP(src="192.168.1.2", dst="192.168.1.1") / UDP(dport = 12345) / Raw(b"X"*64)
+sendp(p, iface='sw01', loop = 0, verbose = 0, count = 40)
 EOF
 
 # 10pps
@@ -7508,8 +7529,9 @@ NETNS_START_TCPDUMP([sw01], [-n -i sw01 icmp -Q in], [reject])
 check ovn-nbctl --wait=hv copp-del copp0 reject
 
 ip netns exec sw01 scapy -H <<-EOF
-p = IP(src="192.168.1.2", dst="192.168.1.1") / UDP(dport = 12345) / Raw(b"X"*64)
-send (p, iface='sw01', loop = 0, verbose = 0, count = 20)
+p = Ether(src="f0:00:00:01:02:03", dst="00:00:01:01:02:03") / \
+    IP(src="192.168.1.2", dst="192.168.1.1") / UDP(dport = 12345) / Raw(b"X"*64)
+sendp(p, iface='sw01', loop = 0, verbose = 0, count = 20)
 EOF
 
 OVS_WAIT_UNTIL([
@@ -7526,8 +7548,9 @@ arp-resolve: arp-meter
 ])
 
 ip netns exec sw01 scapy -H <<-EOF
-p = IP(src="192.168.1.2", dst="172.16.1.100") / TCP(dport = 80, flags="S") / Raw(b"X"*64)
-send (p, iface='sw01', loop = 0, verbose = 0, count = 100)
+p = Ether(src="f0:00:00:01:02:03", dst="00:00:01:01:02:03") / \
+    IP(src="192.168.1.2", dst="172.16.1.100") / TCP(dport = 80, flags="S") / Raw(b"X"*64)
+sendp(p, iface='sw01', loop = 0, verbose = 0, count = 100)
 EOF
 
 # 1pps
@@ -7545,8 +7568,9 @@ icmp4-error: icmp-meter
 
 NETNS_START_TCPDUMP([sw01], [-n -i sw01 icmp], [icmp])
 ip netns exec sw01 scapy -H <<-EOF
-p = IP(src="192.168.1.2", dst="172.16.1.100", ttl=1) / TCP(dport = 8080, flags="S") / Raw(b"X"*64)
-send (p, iface='sw01', loop = 0, verbose = 0, count = 100)
+p = Ether(src="f0:00:00:01:02:03", dst="00:00:01:01:02:03") / \
+    IP(src="192.168.1.2", dst="172.16.1.100", ttl=1) / TCP(dport = 8080, flags="S") / Raw(b"X"*64)
+sendp(p, iface='sw01', loop = 0, verbose = 0, count = 100)
 EOF
 
 # 1pps
@@ -8137,7 +8161,7 @@ wait_for_ports_up
 # Start webservers in 'sw1-p1'
 OVS_START_L7([sw1p1], [http])
 
-AT_CHECK([ip netns exec sw0p1 wget 20.0.0.3 -t 3 -T 1], [0], [ignore], [ignore])
+AT_CHECK([ip netns exec sw0p1 wget http://20.0.0.3 -t 3 -T 1], [0], [ignore], [ignore])
 
 # Clear the apply-after-lb option for the ACL
 check ovn-nbctl acl-del sw1 from-lport 1001 'inport == "sw1p1" && ip4'
@@ -8145,7 +8169,7 @@ check ovn-nbctl acl-add sw1 from-lport 1001 'inport == "sw1p1" && ip4' drop
 
 check ovn-nbctl --wait=hv sync
 
-AT_CHECK([ip netns exec sw0p1 wget 20.0.0.3 -t 3 -T 1], [0], [ignore], [ignore])
+AT_CHECK([ip netns exec sw0p1 wget http://20.0.0.3 -t 3 -T 1], [0], [ignore], [ignore])
 
 OVN_CLEANUP_CONTROLLER([hv1])
 
@@ -8229,6 +8253,7 @@ check_acl_log_count 2
 check $PYTHON $srcdir/check_acl_log.py \
     --entry-num=1 \
     --name=allow_acl \
+    --direction=from-lport \
     --verdict=allow \
     --protocol=icmp \
     --dl_src=00:00:00:00:00:01 \
@@ -8241,6 +8266,7 @@ check $PYTHON $srcdir/check_acl_log.py \
 check $PYTHON $srcdir/check_acl_log.py \
     --entry-num=2 \
     --name=allow_acl \
+    --direction=from-lport \
     --verdict=allow \
     --protocol=icmp \
     --dl_src=00:00:00:00:00:02 \
@@ -8265,6 +8291,7 @@ check_acl_log_count 1
 check $PYTHON $srcdir/check_acl_log.py \
     --entry-num=1 \
     --name=allow_related_acl \
+    --direction=from-lport \
     --verdict=allow \
     --protocol=icmp \
     --dl_src=00:00:00:00:00:01 \
@@ -8288,6 +8315,7 @@ check_acl_log_count 1
 check $PYTHON $srcdir/check_acl_log.py \
     --entry-num=1 \
     --name=allow_related_acl \
+    --direction=from-lport \
     --verdict=allow \
     --protocol=icmp \
     --dl_src=00:00:00:00:00:01 \
@@ -8310,6 +8338,7 @@ check_acl_log_count 1
 check $PYTHON $srcdir/check_acl_log.py \
     --entry-num=1 \
     --name=allow_related_acl \
+    --direction=from-lport \
     --verdict=allow \
     --protocol=icmp \
     --dl_src=00:00:00:00:00:01 \
@@ -8327,11 +8356,13 @@ clear_log
 test_ping
 
 # Now we should have the request and reply logged.
+# Note that reply traffic is now logged as to-lport.
 check_acl_log_count 2
 
 check $PYTHON $srcdir/check_acl_log.py \
     --entry-num=1 \
     --name=allow_related_acl \
+    --direction=from-lport \
     --verdict=allow \
     --protocol=icmp \
     --dl_src=00:00:00:00:00:01 \
@@ -8344,6 +8375,7 @@ check $PYTHON $srcdir/check_acl_log.py \
 check $PYTHON $srcdir/check_acl_log.py \
     --entry-num=2 \
     --name=allow_related_acl \
+    --direction=to-lport \
     --verdict=allow \
     --protocol=icmp \
     --dl_src=00:00:00:00:00:02 \
@@ -8352,7 +8384,6 @@ check $PYTHON $srcdir/check_acl_log.py \
     --nw_dst=10.0.0.1 \
     --icmp_type=0 \
     --icmp_code=0
-
 
 # And now, let's start from scratch but make sure everything works when
 # using egress ACLs.
@@ -8372,6 +8403,7 @@ check_acl_log_count 2
 check $PYTHON $srcdir/check_acl_log.py \
     --entry-num=1 \
     --name=allow_acl \
+    --direction=to-lport \
     --verdict=allow \
     --protocol=icmp \
     --dl_src=00:00:00:00:00:01 \
@@ -8384,6 +8416,7 @@ check $PYTHON $srcdir/check_acl_log.py \
 check $PYTHON $srcdir/check_acl_log.py \
     --entry-num=2 \
     --name=allow_acl \
+    --direction=to-lport \
     --verdict=allow \
     --protocol=icmp \
     --dl_src=00:00:00:00:00:02 \
@@ -8408,6 +8441,7 @@ check_acl_log_count 1
 check $PYTHON $srcdir/check_acl_log.py \
     --entry-num=1 \
     --name=allow_related_acl \
+    --direction=to-lport \
     --verdict=allow \
     --protocol=icmp \
     --dl_src=00:00:00:00:00:01 \
@@ -8431,6 +8465,7 @@ check_acl_log_count 1
 check $PYTHON $srcdir/check_acl_log.py \
     --entry-num=1 \
     --name=allow_related_acl \
+    --direction=to-lport \
     --verdict=allow \
     --protocol=icmp \
     --dl_src=00:00:00:00:00:01 \
@@ -8453,6 +8488,7 @@ check_acl_log_count 1
 check $PYTHON $srcdir/check_acl_log.py \
     --entry-num=1 \
     --name=allow_related_acl \
+    --direction=to-lport \
     --verdict=allow \
     --protocol=icmp \
     --dl_src=00:00:00:00:00:01 \
@@ -8470,23 +8506,13 @@ clear_log
 test_ping
 
 # Now we should have the request and reply logged.
+# Note that reply traffic is from-lport, so it is sorted first.
 check_acl_log_count 2
 
 check $PYTHON $srcdir/check_acl_log.py \
     --entry-num=1 \
     --name=allow_related_acl \
-    --verdict=allow \
-    --protocol=icmp \
-    --dl_src=00:00:00:00:00:01 \
-    --dl_dst=00:00:00:00:00:02 \
-    --nw_src=10.0.0.1 \
-    --nw_dst=10.0.0.2 \
-    --icmp_type=8 \
-    --icmp_code=0
-
-check $PYTHON $srcdir/check_acl_log.py \
-    --entry-num=2 \
-    --name=allow_related_acl \
+    --direction=from-lport \
     --verdict=allow \
     --protocol=icmp \
     --dl_src=00:00:00:00:00:02 \
@@ -8496,6 +8522,18 @@ check $PYTHON $srcdir/check_acl_log.py \
     --icmp_type=0 \
     --icmp_code=0
 
+check $PYTHON $srcdir/check_acl_log.py \
+    --entry-num=2 \
+    --name=allow_related_acl \
+    --direction=to-lport \
+    --verdict=allow \
+    --protocol=icmp \
+    --dl_src=00:00:00:00:00:01 \
+    --dl_dst=00:00:00:00:00:02 \
+    --nw_src=10.0.0.1 \
+    --nw_dst=10.0.0.2 \
+    --icmp_type=8 \
+    --icmp_code=0
 
 OVN_CLEANUP_CONTROLLER([hv1])
 
@@ -8751,7 +8789,7 @@ NS_CHECK_EXEC([ls1p1], [ping -q -c 3 -i 0.3 -w 2  172.16.1.1 | FORMAT_PING], \
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
 
-NS_CHECK_EXEC([ls1p1], [ping6 -q -c 3 -i 0.3 -w 2 1711::1  | FORMAT_PING], \
+NS_CHECK_EXEC([ls1p1], [ping -6 -q -c 3 -i 0.3 -w 2 1711::1  | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -9592,7 +9630,7 @@ zone_id=$(ovn-appctl -t ovn-controller ct-zone-list | grep foo1 | cut -d ' ' -f2
 
 OVS_START_L7([bar1], [http])
 
-AT_CHECK([ip netns exec foo1 wget   192.168.2.2 -t 3 -T 1], [0], [ignore], [ignore])
+AT_CHECK([ip netns exec foo1 wget   http://192.168.2.2 -t 3 -T 1], [0], [ignore], [ignore])
 
 # check conntrack zone has tcp entry
 AT_CHECK([ovs-appctl dpctl/dump-conntrack zone=$zone_id | \
@@ -9604,7 +9642,7 @@ tcp,orig=(src=192.168.1.2,dst=192.168.2.2,sport=<cleared>,dport=<cleared>),reply
 AT_CHECK([ovs-appctl dpctl/flush-conntrack])
 
 # now check with VIP
-AT_CHECK([ip netns exec foo1 wget   30.30.30.30  -t 3 -T 1], [0], [ignore], [ignore])
+AT_CHECK([ip netns exec foo1 wget   http://30.30.30.30  -t 3 -T 1], [0], [ignore], [ignore])
 
 # check conntrack zone has tcp entry
 AT_CHECK([ovs-appctl dpctl/dump-conntrack zone=$zone_id | \
@@ -9622,7 +9660,7 @@ check ovn-nbctl ls-lb-del foo lb1
 check ovn-nbctl acl-add foo from-lport 1 1 allow-stateless
 check ovn-nbctl --wait=hv acl-add foo to-lport 1 1 allow-stateless
 
-AT_CHECK([ip netns exec foo1 wget   192.168.2.2 -t 3 -T 1], [0], [ignore], [ignore])
+AT_CHECK([ip netns exec foo1 wget   http://192.168.2.2 -t 3 -T 1], [0], [ignore], [ignore])
 
 # check conntrack zone has no tcp entry
 AT_CHECK([ovs-appctl dpctl/dump-conntrack zone=$zone_id | \
@@ -10123,13 +10161,13 @@ tcp,orig=(src=192.168.1.2,dst=30.0.0.1,sport=<cleared>,dport=<cleared>),reply=(s
 
 OVS_WAIT_FOR_OUTPUT([
     for i in `seq 1 20`; do
-        ip netns exec foo1 wget 30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
+        ip netns exec foo1 wget http://30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
     done
     ovs-appctl dpctl/dump-conntrack | FORMAT_CT(30.0.0.1) | sed -e 's/zone=[[0-9]]*/zone=<cleared>/'], [0], [LB1_CT_ENTRIES])
 
 OVS_WAIT_FOR_OUTPUT([
     for i in `seq 1 20`; do
-        ip netns exec foo1 wget 30.0.0.2:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
+        ip netns exec foo1 wget http://30.0.0.2:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
     done
     ovs-appctl dpctl/dump-conntrack | FORMAT_CT(30.0.0.2) | sed -e 's/zone=[[0-9]]*/zone=<cleared>/'], [0], [dnl
 tcp,orig=(src=192.168.1.2,dst=30.0.0.2,sport=<cleared>,dport=<cleared>),reply=(src=172.16.1.2,dst=192.168.1.2,sport=<cleared>,dport=<cleared>),zone=<cleared>,mark=2,protoinfo=(state=<cleared>)
@@ -10139,7 +10177,7 @@ tcp,orig=(src=192.168.1.2,dst=30.0.0.2,sport=<cleared>,dport=<cleared>),reply=(s
 
 OVS_WAIT_FOR_OUTPUT([
     for i in `seq 1 20`; do
-        ip netns exec foo1 wget 30.0.0.3 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
+        ip netns exec foo1 wget http://30.0.0.3 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
     done
     ovs-appctl dpctl/dump-conntrack | FORMAT_CT(30.0.0.3) | sed -e 's/zone=[[0-9]]*/zone=<cleared>/'], [0], [dnl
 tcp,orig=(src=192.168.1.2,dst=30.0.0.3,sport=<cleared>,dport=<cleared>),reply=(src=172.16.1.2,dst=192.168.1.2,sport=<cleared>,dport=<cleared>),zone=<cleared>,mark=2,protoinfo=(state=<cleared>)
@@ -10206,7 +10244,7 @@ check ovn-nbctl ls-lb-add foo lb1
 
 OVS_WAIT_FOR_OUTPUT([
     for i in `seq 1 20`; do
-        ip netns exec foo1 wget 30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
+        ip netns exec foo1 wget http://30.0.0.1 -t 5 -T 1 --retry-connrefused -v -o wget$i.log;
     done
     ovs-appctl dpctl/dump-conntrack | FORMAT_CT(30.0.0.1) | sed -e 's/zone=[[0-9]]*/zone=<cleared>/'], [0], [LB1_CT_ENTRIES])
 
@@ -10744,12 +10782,12 @@ check ovn-nbctl lsp-add bar bar1 \
 check ovn-nbctl --wait=hv sync
 
 # Force ipv6 nd neighbour solicitation
-NS_EXEC([foo1], [ping6 -c 1 fd12::2])
+NS_EXEC([foo1], [ping -6 -c 1 fd12::2])
 
 NETNS_START_TCPDUMP([foo1], [-vvvv -ttt -nn -e -i foo1 'ether dst 0a:58:a9:fe:01:01 and icmp6'], [foo1-icmp6])
 
 # 'foo1' should be able to ping 'bar1'
-NS_CHECK_EXEC([foo1], [ping6 -q -c 3 -i 0.3 -w 2 fd12::2 | FORMAT_PING], \
+NS_CHECK_EXEC([foo1], [ping -6 -q -c 3 -i 0.3 -w 2 fd12::2 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -10759,12 +10797,12 @@ OVS_WAIT_UNTIL([
 ])
 
 # Force ipv6 nd neighbour solicitation
-NS_EXEC([foo2], [ping6 -c 1 fd12::2])
+NS_EXEC([foo2], [ping -6 -c 1 fd12::2])
 
 NETNS_START_TCPDUMP([foo2], [-vvvv -ttt -nn -e -i foo2 'ether dst 0a:58:a9:fe:01:01 and icmp6'], [foo2-icmp6])
 
 # 'foo2' should be able to ping 'bar1'
-NS_CHECK_EXEC([foo2], [ping6 -q -c 3 -i 0.3 -w 2 fd12::2 | FORMAT_PING], \
+NS_CHECK_EXEC([foo2], [ping -6 -q -c 3 -i 0.3 -w 2 fd12::2 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -10774,12 +10812,12 @@ OVS_WAIT_UNTIL([
 ])
 
 # Force ipv6 nd neighbour solicitation
-NS_EXEC([foo3], [ping6 -c 1 fd12::2])
+NS_EXEC([foo3], [ping -6 -c 1 fd12::2])
 
 NETNS_START_TCPDUMP([foo3], [-vvvv -ttt -nn -e -i foo3 'ether dst 0a:58:a9:fe:01:01 and icmp6'], [foo3-icmp6])
 
 # 'foo3' should be able to ping 'bar1'
-NS_CHECK_EXEC([foo3], [ping6 -q -c 3 -i 0.3 -w 2 fd12::2 | FORMAT_PING], \
+NS_CHECK_EXEC([foo3], [ping -6 -q -c 3 -i 0.3 -w 2 fd12::2 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -11212,7 +11250,7 @@ check ovn-nbctl --wait=hv lsp-attach-mirror bar1 mirror1
 
 NETNS_START_TCPDUMP([mirror], [-c 3 -neei mirror proto GRE], [gre_mirror6])
 
-NS_CHECK_EXEC([foo1], [ping6 -q -c 3 -i 0.3 -w 2 2002::2 | FORMAT_PING], \
+NS_CHECK_EXEC([foo1], [ping -6 -q -c 3 -i 0.3 -w 2 2002::2 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -11243,7 +11281,7 @@ check ovn-nbctl --wait=hv lsp-attach-mirror bar1 mirror3
 
 NETNS_START_TCPDUMP([mirror], [-c 3 -neei mirror ip6[[42:2]]=0x88be], [erspan_mirror6])
 
-NS_CHECK_EXEC([foo1], [ping6 -q -c 3 -i 0.3 -w 2 2002::2 | FORMAT_PING], \
+NS_CHECK_EXEC([foo1], [ping -6 -q -c 3 -i 0.3 -w 2 2002::2 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -11257,7 +11295,7 @@ check ovn-nbctl --wait=hv set mirror $uuid type=gre
 
 NETNS_START_TCPDUMP([mirror], [-c 3 -neei mirror proto GRE], [gre2_mirror6])
 
-NS_CHECK_EXEC([foo1], [ping6 -q -c 3 -i 0.3 -w 2 2002::2 | FORMAT_PING], \
+NS_CHECK_EXEC([foo1], [ping -6 -q -c 3 -i 0.3 -w 2 2002::2 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -11470,7 +11508,7 @@ NS_CHECK_EXEC([ln], [ip route add 192.168.0.0/24 via 10.0.0.1])
 
 OVS_START_L7([sw-vm1], [http])
 
-NS_CHECK_EXEC([ln], [wget 172.16.0.1 -t 5 -T 1 --retry-connrefused -v -o wget.log])
+NS_CHECK_EXEC([ln], [wget http://172.16.0.1 -t 5 -T 1 --retry-connrefused -v -o wget.log])
 
 AT_CHECK([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(172.16.0.1) | \
 sed -e 's/zone=[[0-9]]*/zone=<cleared>/'], [0], [dnl
@@ -11614,7 +11652,7 @@ check ovn-nbctl --wait=hv sync
 
 for i in $(seq 1 5); do
     echo Request $i
-    NS_CHECK_EXEC([public-vm], [wget 172.16.1.150 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+    NS_CHECK_EXEC([public-vm], [wget http://172.16.1.150 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
 done
 
 OVS_WAIT_FOR_OUTPUT([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(172.16.1.150) | wc -l ], [0], [dnl
@@ -11634,7 +11672,7 @@ check ovn-nbctl --wait=hv sync
 
 for i in $(seq 1 5); do
     echo Request $i
-    NS_CHECK_EXEC([public-vm], [wget 172.16.1.151 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+    NS_CHECK_EXEC([public-vm], [wget http://172.16.1.151 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
 done
 
 OVS_WAIT_FOR_OUTPUT([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(172.16.1.151) | wc -l ], [0], [dnl
@@ -12287,6 +12325,7 @@ check ovn-nbctl --wait=hv sync
 
 DHCP_TEST_DIR="/tmp/dhcp-test"
 rm -rf $DHCP_TEST_DIR
+on_exit "rm -rf $DHCP_TEST_DIR"
 mkdir $DHCP_TEST_DIR
 cat > $DHCP_TEST_DIR/dhcpd.conf <<EOF
 subnet 172.16.1.0 netmask 255.255.255.0 {
@@ -12306,32 +12345,22 @@ subnet 192.168.2.0 netmask 255.255.255.0 {
   max-lease-time 120;
 }
 EOF
-cat > $DHCP_TEST_DIR/dhclien.conf <<EOF
+cat > $DHCP_TEST_DIR/dhclient.conf <<EOF
 timeout 2
 EOF
 
-touch $DHCP_TEST_DIR/dhcpd.leases
-chown root:dhcpd $DHCP_TEST_DIR $DHCP_TEST_DIR/dhcpd.leases
-chmod 775 $DHCP_TEST_DIR
-chmod 664 $DHCP_TEST_DIR/dhcpd.leases
+NETNS_START_DHCPD([server], [s1], [$DHCP_TEST_DIR/dhcpd.conf], [-4], [-nvv])
 
-
-NETNS_DAEMONIZE([server], [dhcpd -4 -f -cf $DHCP_TEST_DIR/dhcpd.conf s1 > dhcpd.log 2>&1], [dhcpd.pid])
-
-NS_CHECK_EXEC([server], [tcpdump -l -nvv -i s1  udp > pkt.pcap 2>tcpdump_err &])
-OVS_WAIT_UNTIL([grep "listening" tcpdump_err])
-on_exit 'kill $(pidof tcpdump)'
-
-NS_CHECK_EXEC([sw01], [dhclient -1 -q -lf $DHCP_TEST_DIR/dhclient-sw01.lease -pf $DHCP_TEST_DIR/dhclient-sw01.pid -cf $DHCP_TEST_DIR/dhclien.conf sw01])
-NS_CHECK_EXEC([sw11], [dhclient -1 -q -lf $DHCP_TEST_DIR/dhclient-sw11.lease -pf $DHCP_TEST_DIR/dhclient-sw11.pid -cf $DHCP_TEST_DIR/dhclien.conf sw11])
+NS_CHECK_EXEC([sw01], [dhclient -1 -q -lf $DHCP_TEST_DIR/dhclient-sw01.lease -pf $DHCP_TEST_DIR/dhclient-sw01.pid -cf $DHCP_TEST_DIR/dhclient.conf sw01])
+NS_CHECK_EXEC([sw11], [dhclient -1 -q -lf $DHCP_TEST_DIR/dhclient-sw11.lease -pf $DHCP_TEST_DIR/dhclient-sw11.pid -cf $DHCP_TEST_DIR/dhclient.conf sw11])
 
 OVS_WAIT_UNTIL([
-    total_pkts=$(cat pkt.pcap | wc -l)
+    total_pkts=$(grep "BOOTP/DHCP" server.tcpdump | wc -l)
     test ${total_pkts} -ge 8
 ])
 
-on_exit 'kill `cat $DHCP_TEST_DIR/dhclient-sw01.pid` &&
-kill `cat $DHCP_TEST_DIR/dhclient-sw11.pid` && rm -rf $DHCP_TEST_DIR'
+on_exit "test -e $DHCP_TEST_DIR/dhclient-sw01.pid && kill \`cat $DHCP_TEST_DIR/dhclient-sw01.pid\` 2>/dev/null
+test -e $DHCP_TEST_DIR/dhclient-sw11.pid && kill \`cat $DHCP_TEST_DIR/dhclient-sw11.pid\` 2>/dev/null"
 
 NS_CHECK_EXEC([sw01], [ip addr show sw01 | grep -oP '(?<=inet\s)\d+(\.\d+){3}'], [0], [dnl
 192.168.1.10
@@ -12724,15 +12753,19 @@ sock.close()
 ])
 
 AT_DATA([server.py], [dnl
+import socket
 import sys
 import time
 
-line = sys.stdin.readline()
-if "bye" in line:
-    time.sleep(1)
+port = int(sys.argv[[1]])
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.bind(("0.0.0.0", port))
 
-sys.stdout.write(line)
-sys.stdout.flush()
+while True:
+    data, addr = sock.recvfrom(65535)
+    if b"bye" in data:
+        time.sleep(1)
+    sock.sendto(data, addr)
 ])
 
 dnl Wait for ovn-controller to catch up.
@@ -12755,12 +12788,12 @@ dnl And wait for it to be up and running.
 OVS_WAIT_UNTIL([ovs-ofctl dump-ipfix-flow br-int | grep -q '1 ids'])
 
 dnl Start UDP echo server on vm2.
-NETNS_DAEMONIZE([vm2], [nc -e "$PYTHON ./server.py" -k -u -v -l -m 1 1000], [nc-vm2-1000.pid])
-NETNS_DAEMONIZE([vm2], [nc -e "$PYTHON ./server.py" -k -u -v -l -m 1 1010], [nc-vm2-1010.pid])
-NETNS_DAEMONIZE([vm2], [nc -e "$PYTHON ./server.py" -k -u -v -l -m 1 2000], [nc-vm2-2000.pid])
-NETNS_DAEMONIZE([vm2], [nc -e "$PYTHON ./server.py" -k -u -v -l -m 1 2010], [nc-vm2-2010.pid])
-NETNS_DAEMONIZE([vm2], [nc -e "$PYTHON ./server.py" -k -u -v -l -m 1 3000], [nc-vm2-3000.pid])
-NETNS_DAEMONIZE([vm2], [nc -e "$PYTHON ./server.py" -k -u -v -l -m 1 3010], [nc-vm2-3010.pid])
+NETNS_DAEMONIZE([vm2], [$PYTHON3 ./server.py 1000], [server-vm2-1000.pid])
+NETNS_DAEMONIZE([vm2], [$PYTHON3 ./server.py 1010], [server-vm2-1010.pid])
+NETNS_DAEMONIZE([vm2], [$PYTHON3 ./server.py 2000], [server-vm2-2000.pid])
+NETNS_DAEMONIZE([vm2], [$PYTHON3 ./server.py 2010], [server-vm2-2010.pid])
+NETNS_DAEMONIZE([vm2], [$PYTHON3 ./server.py 3000], [server-vm2-3000.pid])
+NETNS_DAEMONIZE([vm2], [$PYTHON3 ./server.py 3010], [server-vm2-3010.pid])
 NETNS_START_TCPDUMP([vm2], [-i vm2 -vnne], [vm2])
 
 dnl Send traffic (2 packets) to the UDP LB1 (hits the from-lport ACL).
@@ -12918,7 +12951,7 @@ dnl And wait for it to be up and running.
 OVS_WAIT_UNTIL([ovs-ofctl dump-ipfix-flow br-int | grep -q '1 ids'])
 
 dnl Start UDP echo server on vm2.
-NETNS_DAEMONIZE([vm2], [nc -e /bin/cat -k -u -v -l -m 1 1000], [nc-vm2-1000.pid])
+NETNS_DAEMONIZE([vm2], [nc -e "$(command -v cat)" -k -u -v -l -m 1 1000], [nc-vm2-1000.pid])
 
 dnl Send traffic to the UDP server (hits both ACL tiers).
 NS_CHECK_EXEC([vm1], [echo a | nc --send-only -u 42.42.42.3 1000])
@@ -13036,7 +13069,7 @@ dnl And wait for it to be up and running.
 OVS_WAIT_UNTIL([ovs-ofctl dump-ipfix-flow br-int | grep -q '1 ids'])
 
 dnl Start UDP echo server on vm2.
-NETNS_DAEMONIZE([vm2], [nc -e /bin/cat -k -u -v -l -m 1 1000], [nc-vm2-1000.pid])
+NETNS_DAEMONIZE([vm2], [nc -e "$(command -v cat)" -k -u -v -l -m 1 1000], [nc-vm2-1000.pid])
 
 dnl Send traffic to the UDP server (hits both ACL tiers).
 NS_CHECK_EXEC([vm1], [echo a | nc --send-only -u 42.42.42.3 1000])
@@ -13301,6 +13334,7 @@ AT_CLEANUP
 
 OVN_FOR_EACH_NORTHD([
 AT_SETUP([SB Disconnect - MAC_Binding buffer limit])
+TAG_TEST_NOT_UPGRADABLE
 ovn_start
 OVS_TRAFFIC_VSWITCHD_START()
 
@@ -14415,6 +14449,8 @@ NS_CHECK_EXEC([vm1], [ping -q -c 3 -i 0.3 -w 2 172.18.1.12 | FORMAT_PING], \
 ])
 
 check ovn-nbctl --wait=hv set load_balancer lb0 options:add_route=false
+# Wait for revalidation of stale megaflows which may lag behind.
+check ovs-appctl revalidator/wait
 NS_CHECK_EXEC([vm1], [ping -q -c 3 -i 0.3 -w 2 172.18.1.12 | FORMAT_PING], \
 [0], [dnl
 7 packets transmitted, 0 received, 100% packet loss, time 0ms
@@ -14637,7 +14673,7 @@ check ovn-nbctl --wait=hv sync
 wait_row_count ECMP_Nexthop 1
 check_column 'f0:00:00:01:02:05' ECMP_Nexthop mac nexthop='172.16.1.3'
 
-AT_CHECK([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(172.16.2.10) | \
+OVS_WAIT_FOR_OUTPUT([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(172.16.2.10) | \
 sed -e 's/zone=[[0-9]]*/zone=<cleared>/' |
 sed -e 's/mark=[[0-9]]*/mark=<cleared>/' | sort], [0], [dnl
 icmp,orig=(src=172.16.2.10,dst=192.168.1.2,id=<cleared>,type=8,code=0),reply=(src=192.168.1.2,dst=172.16.2.10,id=<cleared>,type=0,code=0),zone=<cleared>,mark=<cleared>,labels=0xf0000001020500000000
@@ -14675,10 +14711,7 @@ check ovn-nbctl lr-route-del R1 172.16.2.0/24 172.16.1.2
 check ovn-nbctl --wait=hv sync
 wait_row_count ECMP_Nexthop 1
 
-AT_CHECK([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(172.16.2.10) | \
-sed -e 's/zone=[[0-9]]*/zone=<cleared>/' |
-sed -e 's/mark=[[0-9]]*/mark=<cleared>/' | sort], [0], [dnl
-])
+OVS_WAIT_UNTIL([test "$(ovs-appctl dpctl/dump-conntrack | FORMAT_CT(172.16.2.10) | wc -l)" = "0"])
 
 # Remove second ECMP route
 check ovn-nbctl lr-route-del R1
@@ -14726,7 +14759,7 @@ wait_row_count ECMP_Nexthop 2
 wait_column 'f0:00:00:01:02:06' ECMP_Nexthop mac nexthop='172.16.1.2'
 wait_column 'f0:00:00:01:02:05' ECMP_Nexthop mac nexthop='172.16.1.3'
 
-AT_CHECK([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(172.16.2.10) | \
+OVS_WAIT_FOR_OUTPUT([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(172.16.2.10) | \
 sed -e 's/zone=[[0-9]]*/zone=<cleared>/' |
 sed -e 's/mark=[[0-9]]*/mark=<cleared>/' | sort], [0], [dnl
 icmp,orig=(src=172.16.2.10,dst=192.168.2.2,id=<cleared>,type=8,code=0),reply=(src=192.168.2.2,dst=172.16.2.10,id=<cleared>,type=0,code=0),zone=<cleared>,mark=<cleared>,labels=0xf0000001020600000000
@@ -14736,10 +14769,7 @@ tcp,orig=(src=172.16.2.10,dst=192.168.2.2,sport=<cleared>,dport=<cleared>),reply
 check ovn-nbctl lr-route-del R2
 check ovn-nbctl --wait=hv sync
 wait_row_count ECMP_Nexthop 0
-AT_CHECK([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(172.16.2.10) | \
-sed -e 's/zone=[[0-9]]*/zone=<cleared>/' |
-sed -e 's/mark=[[0-9]]*/mark=<cleared>/' | sort], [0], [dnl
-])
+OVS_WAIT_UNTIL([test "$(ovs-appctl dpctl/dump-conntrack | FORMAT_CT(172.16.2.10) | wc -l)" = "0"])
 
 OVN_CLEANUP_CONTROLLER([hv1])
 
@@ -14846,7 +14876,7 @@ check ovn-nbctl --wait=hv sync
 NETNS_DAEMONIZE([alice], [nc -6 -l -k 80], [alice.pid])
 NETNS_DAEMONIZE([peter], [nc -6 -l -k 80], [peter.pid])
 
-NS_CHECK_EXEC([bob], [ping6 -q -c 3 -i 0.3 -w 2 fd11::2 | FORMAT_PING], \
+NS_CHECK_EXEC([bob], [ping -6 -q -c 3 -i 0.3 -w 2 fd11::2 | FORMAT_PING], \
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
@@ -14893,7 +14923,7 @@ check ovn-nbctl --wait=hv sync
 wait_row_count ECMP_Nexthop 1
 check_column 'f0:00:00:01:02:05' ECMP_Nexthop mac nexthop='"fd12::3"'
 
-AT_CHECK([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(fd13::a) | \
+OVS_WAIT_FOR_OUTPUT([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(fd13::a) | \
 sed -e 's/zone=[[0-9]]*/zone=<cleared>/' |
 sed -e 's/mark=[[0-9]]*/mark=<cleared>/' | sort], [0], [dnl
 icmpv6,orig=(src=fd13::a,dst=fd11::2,id=<cleared>,type=128,code=0),reply=(src=fd11::2,dst=fd13::a,id=<cleared>,type=129,code=0),zone=<cleared>,mark=<cleared>,labels=0xf0000001020500000000
@@ -14931,10 +14961,7 @@ check ovn-nbctl lr-route-del R1 fd13::/64 fd12::2
 check ovn-nbctl --wait=hv sync
 wait_row_count ECMP_Nexthop 1
 
-AT_CHECK([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(fd13::a) | \
-sed -e 's/zone=[[0-9]]*/zone=<cleared>/' |
-sed -e 's/mark=[[0-9]]*/mark=<cleared>/' | sort], [0], [dnl
-])
+OVS_WAIT_UNTIL([test "$(ovs-appctl dpctl/dump-conntrack | FORMAT_CT(fd13::a) | wc -l)" = "0"])
 
 # Remove second ECMP route
 check ovn-nbctl lr-route-del R1
@@ -14983,7 +15010,7 @@ wait_row_count ECMP_Nexthop 2
 wait_column 'f0:00:00:01:02:06' ECMP_Nexthop mac nexthop='"fd12::2"'
 wait_column 'f0:00:00:01:02:05' ECMP_Nexthop mac nexthop='"fd12::3"'
 
-AT_CHECK([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(fd13::a) | \
+OVS_WAIT_FOR_OUTPUT([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(fd13::a) | \
 sed -e 's/zone=[[0-9]]*/zone=<cleared>/' |
 sed -e 's/mark=[[0-9]]*/mark=<cleared>/' | sort], [0], [dnl
 icmpv6,orig=(src=fd13::a,dst=fd14::2,id=<cleared>,type=128,code=0),reply=(src=fd14::2,dst=fd13::a,id=<cleared>,type=129,code=0),zone=<cleared>,mark=<cleared>,labels=0xf0000001020600000000
@@ -14993,10 +15020,7 @@ tcp,orig=(src=fd13::a,dst=fd14::2,sport=<cleared>,dport=<cleared>),reply=(src=fd
 check ovn-nbctl lr-route-del R2
 check ovn-nbctl --wait=hv sync
 wait_row_count ECMP_Nexthop 0
-AT_CHECK([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(172.16.2.10) | \
-sed -e 's/zone=[[0-9]]*/zone=<cleared>/' |
-sed -e 's/mark=[[0-9]]*/mark=<cleared>/' | sort], [0], [dnl
-])
+OVS_WAIT_UNTIL([test "$(ovs-appctl dpctl/dump-conntrack | FORMAT_CT(fd13::a) | wc -l)" = "0"])
 
 OVN_CLEANUP_CONTROLLER([hv1])
 
@@ -16923,6 +16947,93 @@ AT_CLEANUP
 ])
 
 OVN_FOR_EACH_NORTHD([
+AT_SETUP([dynamic-routing - multiple DGP with same priority])
+
+VRF_RESERVE([1337])
+
+ovn_start
+OVS_TRAFFIC_VSWITCHD_START()
+
+ADD_BR([br-int])
+check ovs-vsctl                                                                     \
+    -- set Open_vSwitch . external-ids:system-id=hv1                                \
+    -- set Open_vSwitch . external-ids:ovn-remote=unix:$ovs_base/ovn-sb/ovn-sb.sock \
+    -- set Open_vSwitch . external-ids:ovn-encap-type=geneve                        \
+    -- set Open_vSwitch . external-ids:ovn-encap-ip=169.0.0.1                       \
+    -- set bridge br-int fail-mode=secure other-config:disable-in-band=true
+
+start_daemon ovn-controller
+check ovn-nbctl                                                               \
+    -- lr-add lr                                                              \
+      -- set logical_router lr options:dynamic-routing=true                   \
+                               options:dynamic-routing-vrf-id=1337            \
+      -- lrp-add lr lr-gw1 00:00:00:01:00:10 42.10.10.12/24                   \
+        -- lrp-set-gateway-chassis lr-gw1 hv1 10                              \
+        -- lrp-set-options lr-gw1 dynamic-routing-redistribute=nat,lb         \
+                                  dynamic-routing-maintain-vrf=true           \
+      -- lrp-add lr lr-gw2 00:00:00:02:00:10 42.20.10.22/24                   \
+        -- lrp-set-gateway-chassis lr-gw2 hv1 10                              \
+        -- lrp-set-options lr-gw2 dynamic-routing-redistribute=nat,lb         \
+                                  dynamic-routing-maintain-vrf=true           \
+      -- lrp-add lr lr-int1 00:00:00:00:01:02 30.0.1.1/24                     \
+        -- lrp-set-options lr-int1 dynamic-routing-redistribute=connected     \
+      -- lrp-add lr lr-int2 00:00:00:00:01:02 30.0.2.1/24                     \
+        -- lrp-set-options lr-int2 dynamic-routing-redistribute=connected     \
+    -- ls-add ls                                                              \
+      -- lsp-add-router-port ls ls-lr-gw1 lr-gw1                              \
+      -- lsp-add-router-port ls ls-lr-gw2 lr-gw2                              \
+    -- ls-add ls-int1                                                         \
+      -- lsp-add-router-port ls-int1 ls-int1-lr lr-int1                       \
+      -- lsp-add ls-int1 w1                                                   \
+        -- lsp-set-addresses w1 "00:00:00:00:00:01 30.0.1.11"                 \
+    -- ls-add ls-int2                                                         \
+      -- lsp-add-router-port ls-int2 ls-int2-lr lr-int2                       \
+      -- lsp-add ls-int2 w2                                                   \
+        -- lsp-set-addresses w2 "00:00:00:00:00:02 30.0.2.11"                 \
+    -- lr-nat-add lr dnat_and_snat 42.10.10.23 30.0.1.11 w1 00:00:00:00:01:11 \
+    -- lb-add lb1 42.10.10.14 30.0.1.11                                       \
+    -- lr-lb-add lr lb1                                                       \
+    -- lr-nat-add lr dnat_and_snat 42.20.10.23 30.0.2.11 w2 00:00:00:00:02:11 \
+    -- lb-add lb2 42.20.10.24 30.0.2.11                                       \
+    -- lr-lb-add lr lb2
+
+check ovs-vsctl add-port br-int w1 \
+    -- set interface w1 type=internal external_ids:iface-id=w1
+check ovs-vsctl add-port br-int w2 \
+    -- set interface w2 type=internal external_ids:iface-id=w2
+check ovn-nbctl --wait=hv sync
+wait_for_ports_up w1 w2
+
+
+AT_CHECK([ip vrf show ovnvrf1337], [0], [dnl
+ovnvrf1337 1337
+])
+
+OVN_ROUTE_EQUAL([ovnvrf1337], [dnl
+blackhole 30.0.1.0/24 proto ovn metric 1000
+blackhole 30.0.2.0/24 proto ovn metric 1000
+blackhole 42.10.10.14 proto ovn metric 100
+blackhole 42.10.10.23 proto ovn metric 100
+blackhole 42.20.10.23 proto ovn metric 100
+blackhole 42.20.10.24 proto ovn metric 100])
+
+check ovn-nbctl --wait=hv ls-del ls-int1
+check ovn-nbctl --wait=hv ls-del ls-int2
+check ovn-nbctl --wait=hv ls-del ls
+check ovn-nbctl --wait=hv lr-del lr
+
+OVN_CLEANUP_CONTROLLER([hv1])
+
+OVN_CLEANUP_NORTHD
+
+as
+OVS_TRAFFIC_VSWITCHD_STOP(["/failed to query port patch-.*/d
+/connection dropped.*/d"])
+
+AT_CLEANUP
+])
+
+OVN_FOR_EACH_NORTHD([
 AT_SETUP([Mac binding aging - Probing])
 AT_KEYWORDS([mac_binding_probing])
 ovn_start
@@ -17199,7 +17310,7 @@ ADD_VETH(bar1, bar1, br-int, "192.168.2.2/24", "f0:00:00:01:02:05", \
 check ovn-nbctl lsp-add bar bar1 \
 -- lsp-set-addresses bar1 "f0:00:00:01:02:05 192.168.2.2"
 
-check ovn-nbctl set logical_router R2 options:lb_force_snat_ip="20.0.0.5"
+check ovn-nbctl set logical_router R2 options:lb_force_snat_ip="20.0.0.2"
 
 AT_CHECK([ovn-nbctl -- create chassis_template_var chassis="hv1" \
           variables="{vip=172.16.1.1,vport1=8000,backends1=\"192.168.1.2:80,192.168.2.2:80\"}"],
@@ -17215,12 +17326,12 @@ check ovn-nbctl --wait=hv sync
 OVS_START_L7([foo1], [http])
 OVS_START_L7([bar1], [http])
 
-NETNS_START_TCPDUMP([foo1], [-neei foo1 src 20.0.0.5 and tcp], [foo1])
-NETNS_START_TCPDUMP([bar1], [-neei bar1 src 20.0.0.5 and tcp], [bar1])
+NETNS_START_TCPDUMP([foo1], [-neei foo1 src 20.0.0.2 and tcp], [foo1])
+NETNS_START_TCPDUMP([bar1], [-neei bar1 src 20.0.0.2 and tcp], [bar1])
 
 check ovs-appctl dpctl/flush-conntrack
-for i in $(seq 10); do
-    NS_EXEC([alice1], [wget 172.16.1.1:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
+for i in $(seq 20); do
+    NS_CHECK_EXEC([alice1], [wget http://172.16.1.1:8000 -t 5 -T 1 --retry-connrefused -v -o wget$i.log])
 done
 
 OVS_WAIT_UNTIL([
@@ -17232,10 +17343,10 @@ OVS_WAIT_UNTIL([
     test "${n_pkt}" -ge 1
 ])
 
-AT_CHECK([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(20.0.0.5) | \
+AT_CHECK([ovs-appctl dpctl/dump-conntrack | FORMAT_CT(20.0.0.2) | \
 sed -e 's/zone=[[0-9]]*/zone=<cleared>/'], [0], [dnl
-tcp,orig=(src=172.16.1.2,dst=192.168.1.2,sport=<cleared>,dport=<cleared>),reply=(src=192.168.1.2,dst=20.0.0.5,sport=<cleared>,dport=<cleared>),zone=<cleared>,protoinfo=(state=<cleared>)
-tcp,orig=(src=172.16.1.2,dst=192.168.2.2,sport=<cleared>,dport=<cleared>),reply=(src=192.168.2.2,dst=20.0.0.5,sport=<cleared>,dport=<cleared>),zone=<cleared>,protoinfo=(state=<cleared>)
+tcp,orig=(src=172.16.1.2,dst=192.168.1.2,sport=<cleared>,dport=<cleared>),reply=(src=192.168.1.2,dst=20.0.0.2,sport=<cleared>,dport=<cleared>),zone=<cleared>,protoinfo=(state=<cleared>)
+tcp,orig=(src=172.16.1.2,dst=192.168.2.2,sport=<cleared>,dport=<cleared>),reply=(src=192.168.2.2,dst=20.0.0.2,sport=<cleared>,dport=<cleared>),zone=<cleared>,protoinfo=(state=<cleared>)
 ])
 
 OVN_CLEANUP_CONTROLLER([hv1])
@@ -17849,12 +17960,12 @@ check ovs-vsctl add-port br-int local-bgp-port \
     -- set Interface local-bgp-port external_ids:iface-id=local-bgp-port
 
 check ovn-nbctl lsp-add public local-bgp-port \
-    -- lsp-set-addresses local-bgp-port "00:00:00:00:00:03 20.0.0.3"
+    -- lsp-set-addresses local-bgp-port "00:00:00:00:00:04 20.0.0.4"
 
 # Configure local-bgp-port interface and add to VRF
 AT_CHECK([ip link set local-bgp-port master vrf-$vni])
-AT_CHECK([ip link set local-bgp-port address 00:00:00:00:00:03])
-AT_CHECK([ip addr add dev local-bgp-port 20.0.0.3/8])
+AT_CHECK([ip link set local-bgp-port address 00:00:00:00:00:04])
+AT_CHECK([ip addr add dev local-bgp-port 20.0.0.4/8])
 AT_CHECK([ip link set local-bgp-port up])
 
 # Wait for everything to be ready
@@ -18157,12 +18268,12 @@ check ovs-vsctl add-port br-int local-bgp-port \
     -- set Interface local-bgp-port external_ids:iface-id=local-bgp-port
 
 check ovn-nbctl lsp-add public local-bgp-port \
-    -- lsp-set-addresses local-bgp-port "00:00:00:00:00:03 20.0.0.3"
+    -- lsp-set-addresses local-bgp-port "00:00:00:00:00:04 20.0.0.4"
 
 # Configure local-bgp-port interface and add to VRF
 check ip link set local-bgp-port master vrf-$id
-check ip link set local-bgp-port address 00:00:00:00:00:03
-check ip addr add dev local-bgp-port 20.0.0.3/8
+check ip link set local-bgp-port address 00:00:00:00:00:04
+check ip addr add dev local-bgp-port 20.0.0.4/8
 check ip link set local-bgp-port up
 
 # Wait for everything to be ready
@@ -18234,6 +18345,677 @@ check_row_count Learned_Route 2
 
 # Stop ovn-controller
 OVN_CLEANUP_CONTROLLER([hv1], [], [], [lr-frr])
+check ovn-nbctl --wait=sb sync
+
+# Verify routes are removed in SB database.
+wait_row_count Learned_Route 0
+
+OVN_CLEANUP_NORTHD
+
+as
+OVS_TRAFFIC_VSWITCHD_STOP(["/.*error receiving.*/d
+/failed to query port patch-.*/d
+/.*terminating with signal 15.*/d"])
+AT_CLEANUP
+])
+
+OVN_FOR_EACH_NORTHD([
+AT_SETUP([ACL CT translation - UDP fragmentation])
+AT_KEYWORDS([acl_ct_translation_udp_fragmentation])
+AT_SKIP_IF([test $HAVE_TCPDUMP = no])
+
+CHECK_CONNTRACK()
+
+ovn_start
+OVS_TRAFFIC_VSWITCHD_START()
+ADD_BR([br-int])
+
+# Set external-ids in br-int needed for ovn-controller
+check ovs-vsctl \
+        -- set Open_vSwitch . external-ids:system-id=hv1 \
+        -- set Open_vSwitch . external-ids:ovn-remote=unix:$ovs_base/ovn-sb/ovn-sb.sock \
+        -- set Open_vSwitch . external-ids:ovn-encap-type=geneve \
+        -- set Open_vSwitch . external-ids:ovn-encap-ip=169.0.0.1 \
+        -- set bridge br-int fail-mode=secure other-config:disable-in-band=true
+
+# Start ovn-controller.
+start_daemon ovn-controller
+
+# Set the minimal fragment size for userspace DP.
+ovs-appctl dpctl/ipf-set-min-frag v4 500
+
+check ovn-nbctl ls-add internal
+check ovn-nbctl lsp-add internal client \
+    -- lsp-set-addresses client "f0:00:00:01:02:03 172.16.1.3"
+check ovn-nbctl lsp-add internal server \
+    -- lsp-set-addresses server "f0:00:0f:01:02:03 172.16.1.2"
+
+ADD_NAMESPACES(client)
+ADD_VETH(client, client, br-int, "172.16.1.3/24", "f0:00:00:01:02:03", \
+         "172.16.1.1")
+NS_EXEC([client], [ip l set dev client mtu 900])
+
+ADD_NAMESPACES(server)
+ADD_VETH(server, server, br-int, "172.16.1.2/24", "f0:00:0f:01:02:03", \
+         "172.16.1.1")
+NS_EXEC([server], [ip l set dev server mtu 900])
+
+# Create data file for traffic testing (8000 bytes will be fragmented with MTU 900).
+printf %8000s > datafile
+
+# Create port group with both client and server.
+client_uuid=$(fetch_column nb:logical_switch_port _uuid name=client)
+server_uuid=$(fetch_column nb:logical_switch_port _uuid name=server)
+check ovn-nbctl pg-add internal_vms $client_uuid $server_uuid
+
+# ACL rules - allow outgoing traffic.
+check ovn-nbctl acl-add internal_vms from-lport 1002 "inport == @internal_vms && ip4 && udp" allow-related
+check ovn-nbctl acl-add internal_vms from-lport 1002 "inport == @internal_vms && ip4" allow-related
+
+# ACL rules - allow incoming UDP on specific ports.
+check ovn-nbctl acl-add internal_vms to-lport 1002 "outport == @internal_vms && ip4 && udp && udp.dst == 5060" allow-related
+check ovn-nbctl acl-add internal_vms to-lport 1002 "outport == @internal_vms && ip4 && udp && udp.dst == 5061" allow-related
+
+# Allow ARP.
+check ovn-nbctl acl-add internal_vms to-lport 1002 "outport == @internal_vms && arp" allow-related
+
+# Drop rule.
+check ovn-nbctl --log --severity=info acl-add internal_vms to-lport 100 "outport == @internal_vms" drop
+
+# Enable ACL CT translation for fragmentation handling.
+check ovn-nbctl --wait=hv set NB_Global . options:acl_ct_translation=true
+
+check ovn-nbctl --wait=hv sync
+check ovs-appctl dpctl/flush-conntrack
+
+# Start tcpdump to capture IP fragments on both sides.
+NETNS_START_TCPDUMP([server], [-U -i server -Q in -nn ip and '(ip[[6:2]] & 0x3fff != 0)'], [tcpdump-udp-server])
+NETNS_START_TCPDUMP([client], [-U -i client -Q in -nn ip and '(ip[[6:2]] & 0x3fff != 0)'], [tcpdump-udp-client])
+
+# Start UDP listeners on both sides.
+NETNS_DAEMONIZE([server], [nc -l -u 172.16.1.2 5060 > udp_server.rcvd], [server.pid])
+NETNS_DAEMONIZE([client], [nc -l -u 172.16.1.3 5061 > udp_client.rcvd], [client.pid])
+
+# Client sends to server (will be fragmented due to MTU 900).
+NS_CHECK_EXEC([client], [cat datafile | nc -w 1 -u 172.16.1.2 5060], [0], [ignore], [ignore])
+
+# Server sends to client (will be fragmented due to MTU 900).
+NS_CHECK_EXEC([server], [cat datafile | nc -w 1 -u 172.16.1.3 5061], [0], [ignore], [ignore])
+
+OVS_WAIT_UNTIL([test -s udp_server.rcvd])
+OVS_WAIT_UNTIL([test -s udp_client.rcvd])
+
+# Verify both sides received data.
+check cmp datafile udp_server.rcvd
+check cmp datafile udp_client.rcvd
+
+# Verify IP fragments were received on both sides (at least 5 fragments confirms fragmentation).
+OVS_WAIT_UNTIL([test $(cat tcpdump-udp-server.tcpdump | wc -l) -ge 5])
+OVS_WAIT_UNTIL([test $(cat tcpdump-udp-client.tcpdump | wc -l) -ge 5])
+
+OVN_CLEANUP_CONTROLLER([hv1])
+OVN_CLEANUP_NORTHD
+
+as
+OVS_TRAFFIC_VSWITCHD_STOP(["/failed to query port patch-.*/d
+/connection dropped.*/d
+/WARN|netdev@ovs-netdev: execute.*/d
+/dpif|WARN|system@ovs-system: execute.*/d
+"])
+AT_CLEANUP
+])
+
+OVN_FOR_EACH_NORTHD([
+AT_SETUP([ACL CT translation - TCP traffic])
+AT_KEYWORDS([acl_ct_translation_tcp_fragmentation])
+
+CHECK_CONNTRACK()
+
+ovn_start
+OVS_TRAFFIC_VSWITCHD_START()
+ADD_BR([br-int])
+
+# Set external-ids in br-int needed for ovn-controller
+check ovs-vsctl \
+        -- set Open_vSwitch . external-ids:system-id=hv1 \
+        -- set Open_vSwitch . external-ids:ovn-remote=unix:$ovs_base/ovn-sb/ovn-sb.sock \
+        -- set Open_vSwitch . external-ids:ovn-encap-type=geneve \
+        -- set Open_vSwitch . external-ids:ovn-encap-ip=169.0.0.1 \
+        -- set bridge br-int fail-mode=secure other-config:disable-in-band=true
+
+# Start ovn-controller
+start_daemon ovn-controller
+
+check ovn-nbctl ls-add internal
+check ovn-nbctl lsp-add internal client \
+    -- lsp-set-addresses client "f0:00:00:01:02:03 172.16.1.3"
+check ovn-nbctl lsp-add internal server \
+    -- lsp-set-addresses server "f0:00:0f:01:02:03 172.16.1.2"
+
+ADD_NAMESPACES(client)
+ADD_VETH(client, client, br-int, "172.16.1.3/24", "f0:00:00:01:02:03", \
+         "172.16.1.1")
+
+ADD_NAMESPACES(server)
+ADD_VETH(server, server, br-int, "172.16.1.2/24", "f0:00:0f:01:02:03", \
+         "172.16.1.1")
+
+# Create data file for traffic testing.
+printf %8000s > datafile
+
+# Create port group with both client and server.
+client_uuid=$(fetch_column nb:logical_switch_port _uuid name=client)
+server_uuid=$(fetch_column nb:logical_switch_port _uuid name=server)
+check ovn-nbctl pg-add internal_vms $client_uuid $server_uuid
+
+# ACL rules - allow outgoing traffic.
+check ovn-nbctl acl-add internal_vms from-lport 1002 "inport == @internal_vms && ip4 && tcp" allow-related
+check ovn-nbctl acl-add internal_vms from-lport 1002 "inport == @internal_vms && ip4" allow-related
+
+# ACL rules - allow incoming TCP on specific ports.
+check ovn-nbctl acl-add internal_vms to-lport 1002 "outport == @internal_vms && ip4 && tcp && tcp.dst == 8080" allow-related
+check ovn-nbctl acl-add internal_vms to-lport 1002 "outport == @internal_vms && ip4 && tcp && tcp.dst == 8081" allow-related
+
+# Allow ARP.
+check ovn-nbctl acl-add internal_vms to-lport 1002 "outport == @internal_vms && arp" allow-related
+
+# Drop rule.
+check ovn-nbctl --log --severity=info acl-add internal_vms to-lport 100 "outport == @internal_vms" drop
+
+# Enable ACL CT translation.
+check ovn-nbctl --wait=hv set NB_Global . options:acl_ct_translation=true
+
+check ovn-nbctl --wait=hv sync
+check ovs-appctl dpctl/flush-conntrack
+
+# Test client -> server direction.
+NETNS_DAEMONIZE([server], [nc -l 172.16.1.2 8080 > tcp_server.rcvd], [server.pid])
+NS_CHECK_EXEC([client], [nc -w 1 172.16.1.2 8080 < datafile], [0], [ignore], [ignore])
+
+OVS_WAIT_UNTIL([test -s tcp_server.rcvd])
+check cmp datafile tcp_server.rcvd
+
+# Clean up first direction.
+kill $(cat server.pid) 2>/dev/null || true
+
+# Test server -> client direction.
+NETNS_DAEMONIZE([client], [nc -l 172.16.1.3 8081 > tcp_client.rcvd], [client.pid])
+NS_CHECK_EXEC([server], [nc -w 1 172.16.1.3 8081 < datafile], [0], [ignore], [ignore])
+
+OVS_WAIT_UNTIL([test -s tcp_client.rcvd])
+check cmp datafile tcp_client.rcvd
+
+OVN_CLEANUP_CONTROLLER([hv1])
+OVN_CLEANUP_NORTHD
+
+as
+OVS_TRAFFIC_VSWITCHD_STOP(["/failed to query port patch-.*/d
+/connection dropped.*/d
+"])
+AT_CLEANUP
+])
+
+OVN_FOR_EACH_NORTHD([
+AT_SETUP([ACL CT translation - negative test])
+AT_KEYWORDS([acl_ct_translation_udp_fragmentation_negative])
+AT_SKIP_IF([test $HAVE_TCPDUMP = no])
+
+CHECK_CONNTRACK()
+
+ovn_start
+OVS_TRAFFIC_VSWITCHD_START()
+ADD_BR([br-int])
+
+# Set external-ids in br-int needed for ovn-controller
+check ovs-vsctl \
+        -- set Open_vSwitch . external-ids:system-id=hv1 \
+        -- set Open_vSwitch . external-ids:ovn-remote=unix:$ovs_base/ovn-sb/ovn-sb.sock \
+        -- set Open_vSwitch . external-ids:ovn-encap-type=geneve \
+        -- set Open_vSwitch . external-ids:ovn-encap-ip=169.0.0.1 \
+        -- set bridge br-int fail-mode=secure other-config:disable-in-band=true
+
+# Start ovn-controller
+start_daemon ovn-controller
+
+check ovn-nbctl ls-add internal
+check ovn-nbctl lsp-add internal client \
+    -- lsp-set-addresses client "f0:00:00:01:02:03 172.16.1.3"
+check ovn-nbctl lsp-add internal server \
+    -- lsp-set-addresses server "f0:00:0f:01:02:03 172.16.1.2"
+
+ADD_NAMESPACES(client)
+ADD_VETH(client, client, br-int, "172.16.1.3/24", "f0:00:00:01:02:03", \
+         "172.16.1.1")
+
+ADD_NAMESPACES(server)
+ADD_VETH(server, server, br-int, "172.16.1.2/24", "f0:00:0f:01:02:03", \
+         "172.16.1.1")
+
+# Create port group with both client and server.
+client_uuid=$(fetch_column nb:logical_switch_port _uuid name=client)
+server_uuid=$(fetch_column nb:logical_switch_port _uuid name=server)
+check ovn-nbctl pg-add internal_vms $client_uuid $server_uuid
+
+# ACL rules - allow outgoing traffic.
+check ovn-nbctl acl-add internal_vms from-lport 1002 "inport == @internal_vms && ip4 && udp" allow-related
+check ovn-nbctl acl-add internal_vms from-lport 1002 "inport == @internal_vms && ip4" allow-related
+
+# ACL rules - allow incoming UDP ONLY on port 5060 (NOT 4000).
+check ovn-nbctl acl-add internal_vms to-lport 1002 "outport == @internal_vms && ip4 && udp && udp.dst == 5060" allow-related
+
+# Allow ARP.
+check ovn-nbctl acl-add internal_vms to-lport 1002 "outport == @internal_vms && arp" allow-related
+
+# Drop rule - this should drop traffic on port 4000.
+check ovn-nbctl --log --severity=info acl-add internal_vms to-lport 100 "outport == @internal_vms" drop
+
+# Enable ACL CT translation.
+check ovn-nbctl --wait=hv set NB_Global . options:acl_ct_translation=true
+
+check ovn-nbctl --wait=hv sync
+check ovs-appctl dpctl/flush-conntrack
+
+# Start tcpdump to capture any incoming packets on server.
+NETNS_START_TCPDUMP([server], [-U -i server -Q in -nn udp port 4000], [tcpdump-drop-server])
+
+# Start UDP listener on server (on port 4000 which is NOT allowed by ACLs).
+NETNS_DAEMONIZE([server], [nc -l -u 172.16.1.2 4000 > udp_drop.rcvd], [drop_server.pid])
+
+# Client sends to server on disallowed port.
+NS_CHECK_EXEC([client], [echo "test" | nc -w 1 -u 172.16.1.2 4000], [0], [ignore], [ignore])
+
+# Wait a bit for any packets to arrive.
+sleep 2
+
+# Verify server did NOT receive any data (file should be empty or not exist).
+AT_CHECK([test ! -s udp_drop.rcvd], [0])
+
+# Verify tcpdump captured no packets (traffic was dropped by ACL).
+AT_CHECK([test $(cat tcpdump-drop-server.tcpdump | wc -l) -eq 0], [0])
+
+OVN_CLEANUP_CONTROLLER([hv1])
+OVN_CLEANUP_NORTHD
+
+as
+OVS_TRAFFIC_VSWITCHD_STOP(["/failed to query port patch-.*/d
+/connection dropped.*/d
+"])
+AT_CLEANUP
+])
+
+OVN_FOR_EACH_NORTHD([
+AT_SETUP([ACL CT translation with DHCP traffic])
+AT_KEYWORDS([acl_ct_translation_dhcp])
+AT_SKIP_IF([test $HAVE_DHCPD = no])
+AT_SKIP_IF([test $HAVE_DHCLIENT = no])
+
+CHECK_CONNTRACK()
+
+ovn_start
+OVS_TRAFFIC_VSWITCHD_START()
+ADD_BR([br-int])
+
+# Set external-ids in br-int needed for ovn-controller
+check ovs-vsctl \
+        -- set Open_vSwitch . external-ids:system-id=hv1 \
+        -- set Open_vSwitch . external-ids:ovn-remote=unix:$ovs_base/ovn-sb/ovn-sb.sock \
+        -- set Open_vSwitch . external-ids:ovn-encap-type=geneve \
+        -- set Open_vSwitch . external-ids:ovn-encap-ip=169.0.0.1 \
+        -- set bridge br-int fail-mode=secure other-config:disable-in-band=true
+
+# Start ovn-controller
+start_daemon ovn-controller
+
+# Create logical switch.
+check ovn-nbctl ls-add ls1
+
+# Create DHCP server port.
+check ovn-nbctl lsp-add ls1 dhcp-server \
+    -- lsp-set-addresses dhcp-server "00:00:00:00:02:00 192.168.1.2"
+
+# Create DHCP client port.
+check ovn-nbctl lsp-add ls1 dhcp-client \
+    -- lsp-set-addresses dhcp-client "00:00:00:00:02:01"
+
+# Add OVS ports.
+ADD_NAMESPACES(server, client)
+ADD_VETH(server, server, br-int, "192.168.1.2/24", "00:00:00:00:02:00")
+ADD_VETH(client, client, br-int, "0.0.0.0/0", "00:00:00:00:02:01")
+
+# Bind logical ports to OVS ports.
+check ovs-vsctl set Interface ovs-server external_ids:iface-id=dhcp-server
+check ovs-vsctl set Interface ovs-client external_ids:iface-id=dhcp-client
+
+# Create port group with both ports.
+server_uuid=$(fetch_column nb:logical_switch_port _uuid name=dhcp-server)
+client_uuid=$(fetch_column nb:logical_switch_port _uuid name=dhcp-client)
+check ovn-nbctl pg-add dhcp_vms $server_uuid $client_uuid
+
+# Add ACL rules - allow outgoing traffic from both ports.
+check ovn-nbctl acl-add dhcp_vms from-lport 1002 "inport == @dhcp_vms && ip4" allow-related
+check ovn-nbctl acl-add dhcp_vms from-lport 1002 "inport == @dhcp_vms && udp" allow-related
+
+# Add ACL rules for DHCP traffic (ports 67 and 68).
+check ovn-nbctl acl-add dhcp_vms to-lport 1002 "outport == @dhcp_vms && ip4 && udp && udp.dst == 67" allow-related
+check ovn-nbctl acl-add dhcp_vms to-lport 1002 "outport == @dhcp_vms && ip4 && udp && udp.dst == 68" allow-related
+
+# Allow ARP and broadcast.
+check ovn-nbctl acl-add dhcp_vms to-lport 1002 "outport == @dhcp_vms && arp" allow-related
+
+# Add drop rule.
+check ovn-nbctl --log --severity=info acl-add dhcp_vms to-lport 100 "outport == @dhcp_vms" drop
+
+# Enable ACL CT translation.
+check ovn-nbctl --wait=hv set NB_Global . options:acl_ct_translation=true
+
+# Wait for flows to be installed.
+check ovn-nbctl --wait=hv sync
+
+# Setup DHCP server configuration.
+DHCP_TEST_DIR="/tmp/dhcp-test"
+on_exit "rm -rf $DHCP_TEST_DIR"
+mkdir -p $DHCP_TEST_DIR
+
+cat > $DHCP_TEST_DIR/dhcpd.conf <<EOF
+subnet 192.168.1.0 netmask 255.255.255.0 {
+  range 192.168.1.100 192.168.1.100;
+  option routers 192.168.1.2;
+  option broadcast-address 192.168.1.255;
+  default-lease-time 60;
+  max-lease-time 120;
+}
+EOF
+
+# Start dhcpd as DHCP server in the server namespace.
+NETNS_START_DHCPD([server], [server], [$DHCP_TEST_DIR/dhcpd.conf], [-4], [udp])
+
+# Request IP via DHCP using dhclient.
+NS_CHECK_EXEC([client], [dhclient -1 -lf $DHCP_TEST_DIR/dhclient.lease -pf $DHCP_TEST_DIR/dhclient.pid client])
+# Register cleanup handler to kill dhclient when test exits.
+on_exit "test -e $DHCP_TEST_DIR/dhclient.pid && kill \$(cat $DHCP_TEST_DIR/dhclient.pid) 2>/dev/null || true"
+
+# Verify client got an IP address from DHCP.
+NS_CHECK_EXEC([client], [ip addr show client | grep -q "192.168.1.100"], [0])
+
+OVN_CLEANUP_CONTROLLER([hv1])
+
+OVN_CLEANUP_NORTHD
+
+as
+OVS_TRAFFIC_VSWITCHD_STOP(["/failed to query port patch-.*/d
+/connection dropped.*/d
+"])
+AT_CLEANUP
+])
+
+OVN_FOR_EACH_NORTHD([
+AT_SETUP([ACL - ICMP unreachable heap overread])
+CHECK_SCAPY
+
+ovn_start
+
+OVS_TRAFFIC_VSWITCHD_START()
+ADD_BR([br-int])
+
+# Set external-ids in br-int needed for ovn-controller.
+check ovs-vsctl \
+        -- set Open_vSwitch . external-ids:system-id=hv1 \
+        -- set Open_vSwitch . external-ids:ovn-remote=unix:$ovs_base/ovn-sb/ovn-sb.sock \
+        -- set Open_vSwitch . external-ids:ovn-encap-type=geneve \
+        -- set Open_vSwitch . external-ids:ovn-encap-ip=169.0.0.1 \
+        -- set bridge br-int fail-mode=secure other-config:disable-in-band=true
+
+start_daemon ovn-controller
+
+# Create a logical switch with a port and a reject ACL.
+check ovn-nbctl ls-add ls1
+check ovn-nbctl lsp-add ls1 ls1-lp1 \
+    -- lsp-set-addresses ls1-lp1 "f0:00:00:00:00:01 10.0.0.4 fd10::4"
+
+# Add a reject ACL: any traffic to ls1-lp1 gets ICMP Destination Unreachable.
+check ovn-nbctl acl-add ls1 to-lport 1000 "outport == \"ls1-lp1\"" reject
+
+# We need a second port as the "sender".
+check ovn-nbctl lsp-add ls1 ls1-lp2 \
+    -- lsp-set-addresses ls1-lp2 "f0:00:00:00:00:02 10.0.0.5 fd10::5"
+
+ADD_NAMESPACES(ls1-lp1)
+ADD_VETH(ls1-lp1, ls1-lp1, br-int, "fd10::4/96", "f0:00:00:00:00:01", \
+         "fd10::1", "nodad", "10.0.0.4/24", "10.0.0.1")
+
+ADD_NAMESPACES(ls1-lp2)
+ADD_VETH(ls1-lp2, ls1-lp2, br-int, "fd10::5/96", "f0:00:00:00:00:02", \
+         "fd10::1", "nodad", "10.0.0.5/24", "10.0.0.1")
+
+NETNS_START_TCPDUMP([ls1-lp2], [-nnne -i ls1-lp2 icmp or icmp6], [ls1-lp2])
+
+OVN_POPULATE_ARP
+wait_for_ports_up
+check ovn-nbctl --wait=hv sync
+
+# UDP but IP length claims 508 bytes while actual packet is smaller.
+ip netns exec ls1-lp2 scapy -H <<-EOF
+p = Ether(dst='f0:00:00:00:00:01', src='f0:00:00:00:00:02') / \
+    IP(src='10.0.0.5', dst='10.0.0.4', ttl=64, len=508) / \
+    UDP(sport=12345, dport=5050) / \
+    Raw(load=b'AAAA')
+sendp (p, iface='ls1-lp2', loop = 0, verbose = 0, count = 1)
+EOF
+
+# UDP but IPv6 length claims 508 bytes while actual packet is smaller.
+ip netns exec ls1-lp2 scapy -H <<-EOF
+p = Ether(dst='f0:00:00:00:00:01', src='f0:00:00:00:00:02') / \
+    IPv6(src='fd10::5', dst='fd10::4', plen=508) / \
+    UDP(sport=12345, dport=5050) / \
+    Raw(load=b'AAAA')
+sendp (p, iface='ls1-lp2', loop = 0, verbose = 0, count = 1)
+EOF
+
+OVS_WAIT_UNTIL([
+    test "$(grep 'unreachable' -c ls1-lp2.tcpdump)" = "2"
+])
+
+ip4_length=$(grep "ICMP " ls1-lp2.tcpdump | grep "unreachable" | rev | cut -d " " -f1 | rev)
+ip6_length=$(grep "ICMP6" ls1-lp2.tcpdump | grep "unreachable" | rev | cut -d " " -f1 | rev)
+
+check test $ip4_length -eq 40
+check test $ip6_length -eq 60
+
+OVN_CLEANUP_CONTROLLER([hv1])
+OVN_CLEANUP_NORTHD
+
+as
+OVS_TRAFFIC_VSWITCHD_STOP(["/failed to query port patch-.*/d
+/connection dropped.*/d"])
+
+AT_CLEANUP
+])
+
+OVN_FOR_EACH_NORTHD([
+AT_SETUP([DHCPv6 - Options heap overread])
+CHECK_SCAPY
+
+ovn_start
+
+OVS_TRAFFIC_VSWITCHD_START()
+ADD_BR([br-int])
+
+# Set external-ids in br-int needed for ovn-controller.
+check ovs-vsctl \
+        -- set Open_vSwitch . external-ids:system-id=hv1 \
+        -- set Open_vSwitch . external-ids:ovn-remote=unix:$ovs_base/ovn-sb/ovn-sb.sock \
+        -- set Open_vSwitch . external-ids:ovn-encap-type=geneve \
+        -- set Open_vSwitch . external-ids:ovn-encap-ip=169.0.0.1 \
+        -- set bridge br-int fail-mode=secure other-config:disable-in-band=true
+
+start_daemon ovn-controller
+
+check ovn-nbctl ls-add ls1
+check ovn-nbctl lsp-add ls1 ls1-lp1 \
+    -- lsp-set-addresses ls1-lp1 "f0:00:00:00:00:01 fd10::4"
+
+check_uuid ovn-nbctl -- --id=@opt create DHCP_Options cidr="fd10\:\:/64" \
+    options="\"server_id\"=\"00:00:00:10:00:01\"" \
+    -- set Logical_Switch_Port ls1-lp1 dhcpv6_options=[@opt]
+
+ADD_NAMESPACES(ls1-lp1)
+ADD_VETH(ls1-lp1, ls1-lp1, br-int, "fd10::4/96", "f0:00:00:00:00:01", \
+         "fd10::1", "nodad")
+
+NETNS_START_TCPDUMP([ls1-lp1], [-nnne -i ls1-lp1 udp port 546 and udp port 547], [ls1-lp1])
+
+OVN_POPULATE_ARP
+wait_for_ports_up
+check ovn-nbctl --wait=hv sync
+
+ip netns exec ls1-lp1 scapy -H <<-EOF
+p = Ether(dst='33:33:00:01:00:02', src='f0:00:00:00:00:01') / \
+    IPv6(dst='ff02::1:2', src='fe80::f200:ff:fe00:1') / \
+    UDP(sport=546, dport=547) / \
+    Raw(load=bytes.fromhex( \
+        '01' '010203' \
+        '0003' '000c' '01020304' '00000000' '00000000' \
+        '0001' '0200' \
+        '0003' '0001' \
+        'f00000000001'
+    ))
+sendp (p, iface='ls1-lp1', loop = 0, verbose = 0, count = 1)
+EOF
+
+# ovn-contorller should report a warning that the packet didn't contain valid Client ID.
+OVS_WAIT_UNTIL([grep -q "DHCPv6 option - Client id not present" ovn-controller.log])
+AT_CHECK([grep -q "advertise" ls1-lp1.tcpdump], [1])
+
+OVN_CLEANUP_CONTROLLER([hv1])
+OVN_CLEANUP_NORTHD
+
+as
+OVS_TRAFFIC_VSWITCHD_STOP(["/failed to query port patch-.*/d
+/connection dropped.*/d
+/DHCPv6 option - Client id not present.*/d"])
+
+AT_CLEANUP
+])
+
+OVN_FOR_EACH_NORTHD([
+AT_SETUP([dynamic-routing - BGP learned routes with router filter name and multiple DGPs])
+
+# This test validates that BGP learned routes work correctly:
+# 1. Routes added to the VRF appear in Learned_Route table
+# 2. Remove routes learned in LRPs in same hypervisor when configure dynamic-routing-port-name
+# 3. Keep learned route just in LRP with dynamic-routing-port-name configured.
+#
+# Topology:
+#    +---------+
+#    | public  |
+#    +----+----+
+#         |
+#    +----+---+     +---------------+
+#    | lr-frr |-----| lrp-dgp-dummy | (dynamic-routing-port-name NOT configured (hv1))
+#    +----+---+     +---------------+
+#         |
+#  +------+-----------+
+#  |lrp-local-bgp-port| (dynamic-routing-port-name configured (hv1))
+#  +------------------+
+
+ovn_start
+OVS_TRAFFIC_VSWITCHD_START()
+ADD_BR([br-int])
+ADD_BR([br-ex])
+
+check ovs-ofctl add-flow br-ex action=normal
+
+# Set external-ids in br-int needed for ovn-controller
+check ovs-vsctl \
+    -- set Open_vSwitch . external-ids:system-id=hv1 \
+    -- set Open_vSwitch . external-ids:ovn-remote=unix:$ovs_base/ovn-sb/ovn-sb.sock \
+    -- set Open_vSwitch . external-ids:ovn-encap-type=geneve \
+    -- set Open_vSwitch . external-ids:ovn-encap-ip=169.0.0.1 \
+    -- set bridge br-int fail-mode=secure other-config:disable-in-band=true
+
+# Configure bridge mappings for localnet.
+check ovs-vsctl set Open_vSwitch . external-ids:ovn-bridge-mappings=phys:br-ex
+
+vrf=10
+VRF_RESERVE([$vrf])
+
+# Start ovn-controller.
+start_daemon ovn-controller
+
+check ip link add vrf-$vrf type vrf table $vrf
+on_exit "ip link del vrf-$vrf"
+check ip link set vrf-$vrf up
+
+# Create public logical switch with localnet port.
+check ovn-nbctl ls-add public
+check ovn-nbctl lsp-add-localnet-port public ln_port phys
+
+# Create lr-frr with dynamic routing in VRF $vrf.
+check ovn-nbctl lr-add lr-frr \
+    -- set Logical_Router lr-frr \
+        options:dynamic-routing=true \
+        options:dynamic-routing-vrf-id=$vrf \
+        options:dynamic-routing-redistribute=static
+
+check ovn-nbctl lrp-add lr-frr lrp-local-bgp-port 00:00:00:00:00:03 20.0.0.3/24 \
+    -- set Logical_Router_Port lrp-local-bgp-port options:dynamic-routing-maintain-vrf=false \
+    -- set Logical_Router_Port lrp-local-bgp-port options:routing-protocol-redirect=local-bgp-port
+
+check ovn-nbctl lrp-set-gateway-chassis lrp-local-bgp-port hv1
+check ovn-nbctl lsp-add-router-port public public-lr-frr lrp-local-bgp-port
+
+check ovn-nbctl lrp-add lr-frr lrp-dgp-dummy 00:00:00:00:00:04 20.0.1.3/24
+check ovn-nbctl lrp-set-gateway-chassis lrp-dgp-dummy hv1
+check ovn-nbctl ls-add ls-dummy
+check ovn-nbctl lsp-add-router-port ls-dummy lsp-dummy lrp-dgp-dummy
+
+# Create local-bgp-port in VRF 10.
+check ovs-vsctl add-port br-int local-bgp-port \
+    -- set Interface local-bgp-port type=internal \
+    -- set Interface local-bgp-port external_ids:iface-id=local-bgp-port
+
+check ovn-nbctl lsp-add public local-bgp-port \
+    -- lsp-set-addresses local-bgp-port unknown
+
+# Configure local-bgp-port interface and add to VRF.
+check ip link set local-bgp-port master vrf-$vrf
+check ip link set local-bgp-port address 00:00:00:00:00:03
+check ip addr add dev local-bgp-port 20.0.0.3/24
+check ip link set local-bgp-port up
+
+# Wait for everything to be ready.
+wait_for_ports_up
+check ovn-nbctl --wait=hv sync
+
+# Check lrp-local-bgp-port has dynamic-routing option set.
+check_row_count Port_Binding 1 logical_port=cr-lrp-local-bgp-port 'options:dynamic-routing=true'
+check_row_count Port_Binding 1 logical_port=cr-lrp-dgp-dummy 'options:dynamic-routing=true'
+
+# Add static routes.
+check ovn-nbctl lr-route-add lr-frr 10.10.2.1 20.0.0.42 lrp-local-bgp-port
+
+# Verify advertised routes exist.
+AS_BOX([Advertised_Route])
+wait_row_count Advertised_Route 1 ip_prefix=10.10.2.1
+
+# Add a route to the VRF (simulating BGP learning a route).
+check ip route add 10.10.3.1 via 20.0.0.25 vrf vrf-$vrf proto zebra
+
+# Verify learned route appears in SB database.
+wait_row_count Learned_Route 2 ip_prefix=10.10.3.1
+
+check ovn-nbctl --wait=hv set Logical_Router_Port lrp-local-bgp-port options:dynamic-routing-port-name=local-bgp-port
+lp=$(fetch_column port_binding _uuid logical_port=lrp-local-bgp-port)
+
+check_row_count Learned_Route 1 ip_prefix=10.10.3.1
+check_row_count Learned_Route 1 ip_prefix=10.10.3.1 logical_port=$lp
+
+check ovn-nbctl --wait=hv ls-del ls-dummy
+check ovn-nbctl --wait=hv ls-del public
+check ovn-nbctl --wait=hv lr-del lr-frr
+
+# Stop ovn-controller
+OVN_CLEANUP_CONTROLLER([hv1])
 check ovn-nbctl --wait=sb sync
 
 # Verify routes are removed in SB database.
