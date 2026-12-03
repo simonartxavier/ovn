@@ -68,11 +68,19 @@ jobs:
         disable_apparmor
       working-directory: ovn-fake-multinode/ovn
 
+    # XXX This should be removed when the following issue is fixed and the
+    # correct crun version is packaged into the runner image:
+    # https://github.com/actions/runner-images/issues/14473
+    # Don't source .ci/linux-util.sh here: it's taken from the checked out
+    # ${{ matrix.cfg.branch }} tree, and older branches (e.g. branch-24.03)
+    # don't have fixup_crun() in it.
     - name: Fixup crun
       run: |
-        . .ci/linux-util.sh
-        fixup_crun
-      working-directory: ovn-fake-multinode/ovn
+        crun --version
+        sudo curl -L "https://github.com/containers/crun/releases/download/1.28/crun-1.28-linux-amd64" \
+            -o /usr/bin/crun
+        sudo chmod +x /usr/bin/crun
+        echo "New crun version: "$(crun --version)
 
     - name: Build ovn-fake-multi-node ${{ matrix.cfg.branch }} image
       run: |
