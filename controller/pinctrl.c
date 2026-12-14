@@ -5922,7 +5922,9 @@ ip_mcast_sync(struct ovsdb_idl_txn *ovnsb_idl_txn,
 
     /* Then delete the old entries. */
     HMAP_FOR_EACH_SAFE (ip_ms_state, hmap_node, &mcast_cfg_map) {
-        if (!get_local_datapath(local_datapaths, ip_ms_state->dp_key)) {
+        struct local_datapath *ldp =
+            get_local_datapath(local_datapaths, ip_ms_state->dp_key);
+        if (!ldp || !ldp->is_switch) {
             ip_mcast_snoop_state_remove(ip_ms_state);
             notify = true;
         }
@@ -5931,7 +5933,9 @@ ip_mcast_sync(struct ovsdb_idl_txn *ovnsb_idl_txn,
     /* Remove the querier port lists of datapaths that no longer exist. */
     struct mcast_querier_port_list *port_list;
     HMAP_FOR_EACH_SAFE (port_list, hmap_node, &mcast_querier_ports) {
-        if (!get_local_datapath(local_datapaths, port_list->dp_key)) {
+        struct local_datapath *ldp =
+            get_local_datapath(local_datapaths, port_list->dp_key);
+        if (!ldp || !ldp->is_switch) {
             hmap_remove(&mcast_querier_ports, &port_list->hmap_node);
             free(port_list->ports);
             free(port_list);
