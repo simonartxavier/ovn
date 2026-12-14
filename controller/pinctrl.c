@@ -41,6 +41,7 @@
 #include "openvswitch/ofp-print.h"
 #include "openvswitch/ofp-switch.h"
 #include "openvswitch/ofp-util.h"
+#include "openvswitch/uuid.h"
 #include "openvswitch/vlog.h"
 #include "lib/random.h"
 #include "lib/crc32c.h"
@@ -5411,6 +5412,7 @@ struct ip_mcast_snoop {
     struct ovs_list query_node;    /* Linkage in the query list. */
     struct ip_mcast_snoop_cfg cfg; /* Multicast configuration. */
     struct mcast_snooping *ms;     /* Multicast group state. */
+    struct uuid dp_uuid;           /* Datapath uuid. */
     int64_t dp_key;                /* Datapath running the snooping. */
 
     long long int query_time_ms;   /* Next query time in ms. */
@@ -5422,6 +5424,7 @@ struct ip_mcast_snoop {
  */
 struct ip_mcast_snoop_state {
     struct hmap_node hmap_node;
+    struct uuid dp_uuid;
     int64_t dp_key;
     struct ip_mcast_snoop_cfg cfg;
 };
@@ -5453,6 +5456,7 @@ static struct ovs_list mcast_query_list;
  */
 struct mcast_querier_port_list {
     struct hmap_node hmap_node;
+    struct uuid dp_uuid;
     uint32_t dp_key;
     size_t n_ports;
     struct mcast_querier_port *ports;
@@ -5578,13 +5582,17 @@ ip_mcast_snoop_hash(int64_t dp_key)
     return hash_uint64(dp_key);
 }
 
+static void ip_mcast_snoop_state_remove(struct ip_mcast_snoop_state *ms_state)
+    OVS_REQUIRES(pinctrl_mutex);
+
 static struct ip_mcast_snoop_state *
-ip_mcast_snoop_state_add(int64_t dp_key)
+ip_mcast_snoop_state_add(int64_t dp_key, const struct uuid *uuid)
     OVS_REQUIRES(pinctrl_mutex)
 {
     struct ip_mcast_snoop_state *ms_state = xmalloc(sizeof *ms_state);
 
     ms_state->dp_key = dp_key;
+    ms_state->dp_uuid = *uuid;
     hmap_insert(&mcast_cfg_map, &ms_state->hmap_node,
                 ip_mcast_snoop_hash(dp_key));
     return ms_state;
@@ -5612,7 +5620,7 @@ ip_mcast_snoop_state_find(int64_t dp_key)
  * Returns 'true' if any changes happened to the configuration.
  */
 static bool
-ip_mcast_snoop_state_update(int64_t dp_key,
+ip_mcast_snoop_state_update(int64_t dp_key, const struct uuid *uuid,
                             const struct ip_mcast_snoop_cfg *cfg,
                             bool *needs_flush)
     OVS_REQUIRES(pinctrl_mutex)
@@ -5621,7 +5629,14 @@ ip_mcast_snoop_state_update(int64_t dp_key,
     struct ip_mcast_snoop_state *ms_state = ip_mcast_snoop_state_find(dp_key);
 
     if (!ms_state) {
-        ms_state = ip_mcast_snoop_state_add(dp_key);
+        ms_state = ip_mcast_snoop_state_add(dp_key, uuid);
+        notify = true;
+    } else if (!uuid_equals(&ms_state->dp_uuid, uuid)) {
+        /* tunnel_key reused by different datapath (ls1 -> ls2 with same
+         * tunnel_key). */
+        ip_mcast_snoop_state_remove(ms_state);
+        ms_state = ip_mcast_snoop_state_add(dp_key, uuid);
+        *needs_flush = true;
         notify = true;
     } else if (memcmp(cfg, &ms_state->cfg, sizeof *cfg)) {
         if (ms_state->cfg.seq_no != cfg->seq_no) {
@@ -5726,11 +5741,13 @@ set_fields:
 }
 
 static struct ip_mcast_snoop *
-ip_mcast_snoop_add(int64_t dp_key, const struct ip_mcast_snoop_cfg *cfg)
+ip_mcast_snoop_add(int64_t dp_key, const struct uuid *uuid,
+                   const struct ip_mcast_snoop_cfg *cfg)
     OVS_REQUIRES(pinctrl_mutex)
 {
     struct ip_mcast_snoop *ip_ms = xzalloc(sizeof *ip_ms);
 
+    ip_ms->dp_uuid = *uuid;
     ip_ms->dp_key = dp_key;
     if (!ip_mcast_snoop_configure(ip_ms, cfg)) {
         free(ip_ms);
@@ -5822,7 +5839,12 @@ ip_mcast_snoop_run(void)
         ip_ms = ip_mcast_snoop_find(ip_ms_state->dp_key);
 
         if (!ip_ms) {
-            ip_mcast_snoop_add(ip_ms_state->dp_key, &ip_ms_state->cfg);
+            ip_mcast_snoop_add(ip_ms_state->dp_key, &ip_ms_state->dp_uuid,
+                               &ip_ms_state->cfg);
+        } else if (!uuid_equals(&ip_ms->dp_uuid, &ip_ms_state->dp_uuid)) {
+            ip_mcast_snoop_remove(ip_ms);
+            ip_mcast_snoop_add(ip_ms_state->dp_key, &ip_ms_state->dp_uuid,
+                               &ip_ms_state->cfg);
         } else if (memcmp(&ip_ms_state->cfg, &ip_ms->cfg,
                           sizeof ip_ms_state->cfg)) {
             ip_mcast_snoop_configure(ip_ms, &ip_ms_state->cfg);
@@ -5905,6 +5927,7 @@ ip_mcast_sync(struct ovsdb_idl_txn *ovnsb_idl_txn,
     SBREC_IP_MULTICAST_FOR_EACH_BYINDEX (ip_mcast, sbrec_ip_multicast) {
 
         int64_t dp_key = ip_mcast->datapath->tunnel_key;
+        const struct uuid *dp_uuid = &ip_mcast->datapath->header_.uuid;
         struct ip_mcast_snoop_cfg cfg;
         bool flush_groups = false;
 
@@ -5912,7 +5935,8 @@ ip_mcast_sync(struct ovsdb_idl_txn *ovnsb_idl_txn,
             continue;
         }
         ip_mcast_snoop_cfg_load(&cfg, ip_mcast);
-        if (ip_mcast_snoop_state_update(dp_key, &cfg, &flush_groups)) {
+        if (ip_mcast_snoop_state_update(dp_key, dp_uuid, &cfg,
+                                        &flush_groups)) {
             notify = true;
         }
         if (flush_groups) {
@@ -5924,7 +5948,9 @@ ip_mcast_sync(struct ovsdb_idl_txn *ovnsb_idl_txn,
     HMAP_FOR_EACH_SAFE (ip_ms_state, hmap_node, &mcast_cfg_map) {
         struct local_datapath *ldp =
             get_local_datapath(local_datapaths, ip_ms_state->dp_key);
-        if (!ldp || !ldp->is_switch) {
+        if (!ldp || !ldp->is_switch ||
+            !uuid_equals(&ldp->datapath->header_.uuid,
+                         &ip_ms_state->dp_uuid)) {
             ip_mcast_snoop_state_remove(ip_ms_state);
             notify = true;
         }
@@ -5935,7 +5961,9 @@ ip_mcast_sync(struct ovsdb_idl_txn *ovnsb_idl_txn,
     HMAP_FOR_EACH_SAFE (port_list, hmap_node, &mcast_querier_ports) {
         struct local_datapath *ldp =
             get_local_datapath(local_datapaths, port_list->dp_key);
-        if (!ldp || !ldp->is_switch) {
+        if (!ldp || !ldp->is_switch ||
+            !uuid_equals(&ldp->datapath->header_.uuid,
+                         &port_list->dp_uuid)) {
             hmap_remove(&mcast_querier_ports, &port_list->hmap_node);
             free(port_list->ports);
             free(port_list);
@@ -6004,7 +6032,9 @@ ip_mcast_sync(struct ovsdb_idl_txn *ovnsb_idl_txn,
         struct local_datapath *local_dp =
             get_local_datapath(local_datapaths, ip_ms->dp_key);
 
-        if (!local_dp || !local_dp->is_switch) {
+        if (!local_dp || !local_dp->is_switch ||
+            !uuid_equals(&local_dp->datapath->header_.uuid,
+                         &ip_ms->dp_uuid)) {
             continue;
         }
 
@@ -6501,9 +6531,11 @@ ip_mcast_querier_wait(long long int query_time)
 
 /* Sets the local ports of the flood group for datapath dp_key.
  * ports may be NULL to store an empty list which lets the querier
- * distinguish "no local ports" from "not yet published". */
+ * distinguish "no local ports" from "not yet published". dp_uuid is
+ * stored to detect tunnel_key reuse (ls tunnel_key=5 deleted, ls/lr
+ * tunnel_key=5 created). */
 void
-pinctrl_mcast_querier_set_ports(int64_t dp_key,
+pinctrl_mcast_querier_set_ports(int64_t dp_key, const struct uuid *dp_uuid,
                                 const struct mcast_querier_port *ports,
                                 size_t n_ports)
 {
@@ -6521,8 +6553,11 @@ pinctrl_mcast_querier_set_ports(int64_t dp_key,
     if (!found) {
         list = xzalloc(sizeof *list);
         list->dp_key = dp_key;
+        list->dp_uuid = *dp_uuid;
         hmap_insert(&mcast_querier_ports, &list->hmap_node,
                     ip_mcast_snoop_hash(dp_key));
+    } else {
+        list->dp_uuid = *dp_uuid;
     }
 
     free(list->ports);

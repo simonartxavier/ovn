@@ -26887,6 +26887,113 @@ AT_CLEANUP
 ])
 
 OVN_FOR_EACH_NORTHD([
+AT_SETUP([IGMP: Handle ls tunnel_key reuse by other LS])
+AT_KEYWORDS([IP-multicast snoop querier])
+
+ovn_start
+
+check ovn-nbctl ls-add ls1
+check ovn-nbctl lsp-add ls1 ls1-p1
+check ovn-nbctl lsp-add ls1 ls1-p2
+net_add n1
+sim_add hv1
+as hv1
+check ovs-vsctl add-br br-phys
+ovn_attach n1 br-phys 192.168.0.1
+check ovs-vsctl add-port br-int hv1-vif1 \
+        -- set interface hv1-vif1 external-ids:iface-id=ls1-p1 options:tx_pcap=hv1/vif1-tx.pcap options:rxq_pcap=hv1/vif1-rx.pcap
+check ovs-vsctl add-port br-int hv1-vif2 \
+        -- set interface hv1-vif2 external-ids:iface-id=ls1-p2 options:tx_pcap=hv1/vif2-tx.pcap options:rxq_pcap=hv1/vif2-rx.pcap
+check ovs-vsctl add-port br-int hv1-vif3 \
+        -- set interface hv1-vif3 external-ids:iface-id=ls2-p1 options:tx_pcap=hv1/vif3-tx.pcap options:rxq_pcap=hv1/vif3-rx.pcap
+check ovs-vsctl add-port br-int hv1-vif4 \
+        -- set interface hv1-vif4 external-ids:iface-id=ls2-p2 options:tx_pcap=hv1/vif4-tx.pcap options:rxq_pcap=hv1/vif4-rx.pcap
+
+wait_for_ports_up
+check ovn-nbctl --wait=hv sync
+
+check ovn-nbctl --wait=hv set Logical_Switch ls1 \
+    other_config:mcast_snoop="true" \
+    other_config:mcast_querier="true" \
+    other_config:mcast_query_interval=1 \
+    other_config:mcast_eth_src="00:00:00:00:0a:aa" \
+    other_config:mcast_ip4_src="20.0.0.1"
+
+OVS_WAIT_UNTIL([grep pinctrl hv1/ovn-controller.log | grep -q connected])
+key_ls1=$(fetch_column Datapath_Binding tunnel_key external_ids:name=ls1)
+
+# Port p2 joins 239.1.1.1. This creates an IGMP_Group row.
+send_igmp_v3_report hv1-vif2 hv1 \
+    000000000a02 $(ip_to_hex 10 0 0 2) f9f7 \
+    $(ip_to_hex 239 1 1 1) 04 e9fb \
+    /dev/null
+
+wait_row_count IGMP_Group 1 address=239.1.1.1
+
+# Replace ls1 by ls2. ls2 reuses the same tunnel key because it is the
+# smallest free ID.
+# Same mcast settings for ls1 and ls2 (but ovs bound ports are different).
+check ovn-nbctl ls-del ls1 \
+        -- ls-add ls2 \
+        -- lsp-add ls2 ls2-p1 \
+        -- lsp-add ls2 ls2-p2 \
+        -- set Logical_Switch ls2 \
+            other_config:mcast_snoop="true" \
+            other_config:mcast_querier="true" \
+            other_config:mcast_query_interval=1 \
+            other_config:mcast_eth_src="00:00:00:00:0a:aa" \
+            other_config:mcast_ip4_src="20.0.0.1"
+
+wait_for_ports_up
+check ovn-nbctl --wait=hv sync
+
+key_ls2=$(fetch_column Datapath_Binding tunnel_key external_ids:name=ls2)
+AT_CHECK([test "$key_ls1" = "$key_ls2"])
+
+wait_row_count IGMP_Group 0 address=239.1.1.1
+
+> expected
+store_igmp_v3_query 000000000aaa $(ip_to_hex 20 0 0 1) 85da expected
+
+# Verify query is received.
+OVN_CHECK_PACKETS_CONTAIN([hv1/vif3-tx.pcap], [expected])
+
+# No port on ls2 ever joined 239.1.1.1, so multicast data for that group
+# sent on ls2 must not be forwarded to any vif.
+as hv1 reset_pcap_file hv1-vif3 hv1/vif3
+as hv1 reset_pcap_file hv1-vif4 hv1/vif4
+store_ip_multicast_pkt 000000000aaa 01005e010101 \
+    $(ip_to_hex 10 0 0 10) $(ip_to_hex 239 1 1 1) 1e 20 cad1 11 \
+    e518e518000a3b9c0000 data_pkt
+
+data_pkt=$(cat data_pkt)
+
+send_ip_multicast_pkt hv1-vif3 hv1 \
+    000000000aaa 01005e010101 \
+    $(ip_to_hex 10 0 0 10) $(ip_to_hex 239 1 1 1) 1e 20 cad1 11 \
+    e518e518000a3b9c0000
+
+l2_lkup=$(ovn-debug lflow-stage-to-oftable ls_in_l2_lkup)
+
+# Check packet got dropped.
+OVS_WAIT_UNTIL([as hv1 ovs-ofctl dump-flows br-int table=$l2_lkup | \
+                   grep -v "n_packets=0" | \
+                   grep "nw_dst=224.0.0.0/4" | \
+                   grep -q drop])
+
+# Check that there is no flow for 239.1.1.1.
+OVS_WAIT_UNTIL([test $(as hv1 ovs-ofctl dump-flows br-int table=$l2_lkup | \
+                grep -c "nw_dst=239.1.1.1") -eq 0])
+
+# Check Packet were not received by vifs.
+AT_CHECK([$PYTHON "$ovs_srcdir//utilities/ovs-pcap.in" hv1/vif3-tx.pcap | grep -q "$data_pkt"], [1])
+AT_CHECK([$PYTHON "$ovs_srcdir//utilities/ovs-pcap.in" hv1/vif4-tx.pcap | grep -q "$data_pkt"], [1])
+
+OVN_CLEANUP([hv1])
+AT_CLEANUP
+])
+
+OVN_FOR_EACH_NORTHD([
 AT_SETUP([unixctl socket])
 ovn_start
 
