@@ -3107,7 +3107,7 @@ wait_for_ports_up sw0-p1
 # the VIF while it is stopped (the VM did not come back) and start it again.
 # The port is still bound to hv1 in the SB but this ovn-controller instance
 # never claimed it, so if-status does not track it.
-check ovn-appctl -t ovn-controller exit --restart
+OVN_CONTROLLER_EXIT([hv1],[--restart])
 check ovs-vsctl del-port br-int hv1-vif1
 start_daemon ovn-controller
 
