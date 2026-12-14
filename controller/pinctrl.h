@@ -22,6 +22,7 @@
 #include "lib/sset.h"
 #include "openvswitch/list.h"
 #include "openvswitch/meta-flow.h"
+#include "openvswitch/uuid.h"
 
 struct hmap;
 struct shash;
@@ -96,11 +97,14 @@ struct mcast_querier_port {
 
 /* Records the local ports of the flood group for datapath 'dp_key', so the
  * querier can send its query to each port directly rather than through the
- * flood group.  'ports' may be NULL to record an empty list.
+ * flood group.  'ports' may be NULL to record an empty list. dp_uuid is
+ * stored to detect tunnel_key reuse (ls1 tunnel_key=5 deleted, lr1
+ * tunnel_key=5 created).
  *
  * Called from the main thread; read by the handler thread.
  * Takes pinctrl_mutex internally. */
 void pinctrl_mcast_querier_set_ports(int64_t dp_key,
+                                     const struct uuid *dp_uuid,
                                      const struct mcast_querier_port *ports,
                                      size_t n_ports);
 #endif /* controller/pinctrl.h */
