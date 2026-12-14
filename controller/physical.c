@@ -2949,8 +2949,9 @@ consider_mc_group(const struct physical_ctx *ctx,
         /* No local ports: publish an empty list so the querier can
          * distinguish this from a list that has not been published yet. */
         if (mc->tunnel_key == OVN_MCAST_FLOOD_TUNNEL_KEY) {
-            pinctrl_mcast_querier_set_ports(mc->datapath->tunnel_key, NULL,
-                                            0);
+            pinctrl_mcast_querier_set_ports(mc->datapath->tunnel_key,
+                                            &mc->datapath->header_.uuid,
+                                            NULL, 0);
         }
         return;
     }
@@ -3105,8 +3106,9 @@ consider_mc_group(const struct physical_ctx *ctx,
 
     /* Publish the local ports of the flood group to the querier. */
     if (flood_ports) {
-        pinctrl_mcast_querier_set_ports(mc->datapath->tunnel_key, flood_ports,
-                                        n_flood_ports);
+        pinctrl_mcast_querier_set_ports(mc->datapath->tunnel_key,
+                                        &mc->datapath->header_.uuid,
+                                        flood_ports, n_flood_ports);
         free(flood_ports);
     }
 
