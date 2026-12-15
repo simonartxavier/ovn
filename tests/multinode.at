@@ -4243,8 +4243,8 @@ m_config_external_frr_router ovn-gw-2 4200000200 $ext_bgp_ip_gw2  $ext_bgp_ip_gw
 m_setup_host_frr_router      ovn-gw-2                             $host_bgp_ip_gw2/24
 m_config_host_frr_router     ovn-gw-2 4210000000 $host_bgp_ip_gw2 $host_bgp_ip_gw2/24                     $host_bgp_mac_gw2 $vni
 
-OVS_WAIT_UNTIL([m_as ovn-gw-1 vtysh -c 'show bgp neighbors' | grep -qE 'Connections established 1'])
-OVS_WAIT_UNTIL([m_as ovn-gw-2 vtysh -c 'show bgp neighbors' | grep -qE 'Connections established 1'])
+M_WAIT_CONNECTIONS_ESTABLISHED([ovn-gw-1])
+M_WAIT_CONNECTIONS_ESTABLISHED([ovn-gw-2])
 
 check multinode_nbctl ls-add ls                        \
     -- lsp-add-localnet-port ls ls-ln public
@@ -4644,8 +4644,8 @@ m_setup_host_svd_tunnel         ovn-gw-2                $host0_bgp_ip_gw2   $hos
 m_setup_host_frr_vrf_svd        ovn-gw-2                                                                                                        $vni0
 m_setup_host_frr_vrf_svd        ovn-gw-2                                                                                                        $vni1
 
-OVS_WAIT_UNTIL([m_as ovn-gw-1 vtysh -c 'show bgp neighbors' | grep -qE 'Connections established 1'])
-OVS_WAIT_UNTIL([m_as ovn-gw-2 vtysh -c 'show bgp neighbors' | grep -qE 'Connections established 1'])
+M_WAIT_CONNECTIONS_ESTABLISHED([ovn-gw-1])
+M_WAIT_CONNECTIONS_ESTABLISHED([ovn-gw-2])
 
 check multinode_nbctl ls-add ls0                \
     -- lsp-add-localnet-port ls0 ls0-ln public0 \
@@ -5059,8 +5059,8 @@ m_config_external_frr_router_l3 ovn-gw-2 4200000200 $ext_bgp_ip_gw2  $ext_bgp_ip
 m_setup_host_frr_router         ovn-gw-2                             $host_bgp_ip_gw2/24
 m_config_host_frr_router_l3     ovn-gw-2 4210000000 $host_bgp_ip_gw2 $host_bgp_ip_gw2/24                     $host_bgp_mac_gw2 $vni
 
-OVS_WAIT_UNTIL([m_as ovn-gw-1 vtysh -c 'show bgp neighbors' | grep -qE 'Connections established 1'])
-OVS_WAIT_UNTIL([m_as ovn-gw-2 vtysh -c 'show bgp neighbors' | grep -qE 'Connections established 1'])
+M_WAIT_CONNECTIONS_ESTABLISHED([ovn-gw-1])
+M_WAIT_CONNECTIONS_ESTABLISHED([ovn-gw-2])
 
 AS_BOX([Simulate external "fabric" hosts])
 check m_as ovn-gw-1 ip link add name lo-wl-$vni type dummy
@@ -5518,7 +5518,8 @@ check m_as $gw ovs-ofctl add-flow br-$gw "priority=100,ip,nw_dst=$host_bgp_ip_gw
 OVS_WAIT_UNTIL([m_as ovn-gw-1 test -d /sys/class/net/vxlan_sys_4789])
 m_as $gw vtysh -c 'configure' -c 'no router bgp 4290000000' -c 'no router bgp 4210000000' -c 'exit'
 m_config_host_frr_router_l3 $gw $host_as $host_bgp_ip_gw1 $host_bgp_ip_gw1/24 $host_bgp_mac_gw1 $vni
-OVS_WAIT_UNTIL([m_as ovn-gw-1 vtysh -c 'show bgp neighbors' | grep -qE 'Connections established 1'])
+
+M_WAIT_CONNECTIONS_ESTABLISHED([ovn-gw-1])
 
 check m_as $gw ip link add name lo-wl-$vni type dummy
 on_exit "m_as $gw ip link del lo-wl-$vni"
