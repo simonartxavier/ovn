@@ -597,6 +597,13 @@ m_wait_for_ports_up() {
     fi
 }
 
+m_tcpdump_relays_running() {
+    for c in $1; do
+      ps -ef | grep -v grep | grep -q "podman exec $c tcpdump" && return 0
+    done
+    return 1
+}
+
 # m_kill fake_node name
 #
 # Helper to properly kill command in a node.
@@ -607,6 +614,15 @@ m_kill() {
       podman exec $c ps -ef | grep -v grep | grep -q $command && \
         echo "Killing $command on $c" && podman exec $c killall $command
     done
+    # For tcpdump, wait for the host-side "podman exec ... &" relay processes
+    # to actually exit, so that their output files are fully written before
+    # the caller reads them.
+    if test "$command" = "tcpdump"; then
+      OVS_WAIT_WHILE([m_tcpdump_relays_running "$containers"], [
+        echo "tcpdump relays still running for: $containers" >&2
+        ps -ef | grep -v grep | grep 'podman exec' >&2 || :
+      ])
+    fi
 }
 
 m_is_fedora() {
