@@ -66,6 +66,40 @@ m4_define([M_START_TCPDUMPS],
     ]
 )
 
+m4_define([M_WAIT_CONNECTIONS_ESTABLISHED],
+    [
+      c_gw="$1"
+      c_vrf="$2"
+      AS_BOX([$(date +%H:%M:%S.%03N) Checking for connections established on $c_gw ($c_vrf)])
+      m_as $c_gw sh -c 'echo "bgpd pids before session wait: host=$(cat /run/frr/bgpd.pid 2>/dev/null), frr-ns=$(cat /run/frr/frr-ns/bgpd.pid 2>/dev/null), router-ns=$(cat /run/frr/router-ns/bgpd.pid 2>/dev/null)"'
+    
+      i=0
+      m_as $c_gw vtysh -c "show bgp $c_vrf neighbors" 
+      while ! m_as $c_gw vtysh -c "show bgp $c_vrf neighbors" | grep -qE 'Connections established 1'; do
+          i=$((i+1))
+          echo "===== run $i ====="
+          echo "--- host speaker: show bgp $c_vrf neighbors ---"
+          m_as $c_gw vtysh -c "show bgp $c_vrf neighbors" || true
+          echo "--- router-ns speaker: show bgp $c_vrf neighbors ---"
+          m_as $c_gw vtysh $(m_frr_ns_flags router-ns) -c "show bgp $c_vrf neighbors" || true
+          echo "--- frr-ns speaker: show bgp $c_vrf neighbors ---"
+          m_as $c_gw vtysh $(m_frr_ns_flags frr-ns) -c "show bgp $c_vrf neighbors" || true
+          echo "--- bgpd pids and liveness ---"
+          m_as $c_gw sh -c 'for f in /run/frr/bgpd.pid /run/frr/frr-ns/bgpd.pid /run/frr/router-ns/bgpd.pid; do p=$(cat $f 2>/dev/null); if test -n "$p" && test -d /proc/$p; then echo "$f: $p ($(cat /proc/$p/comm 2 >/dev/null), running since $(stat -Lc %y /proc/$p 2>/dev/null))"; else echo "$f: missing or stale"; fi; done' || true
+          echo "--- FRR journal (watchfrr/bgpd, last 50 lines) ---"
+          m_as $c_gw sh -c 'journalctl --no-pager 2>/dev/null | grep -iE "watchfrr|bgpd" | tail -50; dmesg 2>/dev/null | grep -iE "oom|killed process|segfault" | tail -10' || true
+          m_as $c_gw cat /var/log/frr/bgpd.log || :
+
+          if test $i -ge 15; then
+              podman logs $c_gw
+              echo "=== wait failed after 30 seconds: BGP session with the transit router not established ==="
+              AT_FAIL_IF([:])
+          fi      
+          sleep 2
+      done
+    ]
+)
+
 # M_FORMAT_CT([ip-addr])
 #
 # Strip content from the piped input which would differ from test to test
