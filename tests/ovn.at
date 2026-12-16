@@ -18764,7 +18764,7 @@ test_sctp_init_packet() {
 
     local ip_ttl=ff
     local eth_hdr=${eth_dst}${eth_src}0800
-    local ip_hdr=4500002500004000${ip_ttl}84${ip_chksum}${ipv4_src}${ipv4_dst}
+    local ip_hdr=4500003400004000${ip_ttl}84${ip_chksum}${ipv4_src}${ipv4_dst}
     local sctp_hdr=${sctp_sport}${sctp_dport}00000000${sctp_chksum}
     local sctp_init=01000014${sctp_init_tag}0000000000010001${sctp_init_tag}
 
