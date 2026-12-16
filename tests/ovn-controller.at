@@ -935,8 +935,8 @@ cat hv1/ovn-controller.log
 
 # Expect different errors as trying to connect with wrong keys/certificates, or with keys/certificates deleted
 OVN_CLEANUP([hv1
-/SSL_use_PrivateKey_file/d
-/SSL_use_certificate_file/d
+/SSL\(_CTX\)\?_use_PrivateKey_file/d
+/SSL\(_CTX\)\?_use_certificate_file/d
 /Private key must be configured to use SSL/d
 /Certificate must be configured to use SSL/d
 /SSL_read: error/d
