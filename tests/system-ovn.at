@@ -18622,7 +18622,10 @@ priority=100,reg14=0x80000001,metadata=0x$dp_key actions=learn(table=OFTABLE_GET
 ])
 
 # Simulate more remote VTEPs.
+# Wait for each new VTEP to get its binding before adding the next one,
+# to make the key assignment deterministic.
 check bridge fdb append 00:00:00:00:00:00 dev $VXLAN_NAME dst 169.0.0.20 static permanent
+OVS_WAIT_UNTIL([ovn-appctl evpn/vtep-binding-list | grep -q "169.0.0.20"])
 check bridge fdb append 00:00:00:00:00:01 dev $VXLAN_NAME dst 169.0.0.30 extern_learn
 
 OVS_WAIT_FOR_OUTPUT_UNQUOTED([ovn-appctl evpn/remote-vtep-list | sort], [0], [dnl
@@ -19532,7 +19535,10 @@ priority=100,reg14=0x80000001,metadata=0x$dp_key actions=learn(table=OFTABLE_GET
 ])
 
 # Simulate more remote VTEPs.
+# Wait for each new VTEP to get its binding before adding the next one,
+# to make the key assignment deterministic.
 check bridge fdb append 00:00:00:00:00:00 dev $VXLAN_NAME dst 169::20 static permanent
+OVS_WAIT_UNTIL([ovn-appctl evpn/vtep-binding-list | grep -q "169::20"])
 check bridge fdb append 00:00:00:00:00:01 dev $VXLAN_NAME dst 169::30 extern_learn
 
 OVS_WAIT_FOR_OUTPUT_UNQUOTED([ovn-appctl evpn/remote-vtep-list | sort], [0], [dnl
@@ -20033,7 +20039,10 @@ AT_CHECK([ovn-appctl evpn/vtep-multicast-group-list], [0], [dnl
 ])
 
 # Simulate remote VTEP.
+# Wait for each new VTEP to get its binding before adding the next one,
+# to make the key assignment deterministic.
 check bridge fdb append 00:00:00:00:00:00 dev $VXLAN_NAME dst 169.0.0.10 static permanent
+OVS_WAIT_UNTIL([ovn-appctl evpn/vtep-binding-list | grep -q "169.0.0.10"])
 check bridge fdb append 00:00:00:00:00:00 dev $VXLAN_V6_NAME dst 169::10 static permanent
 
 OVS_WAIT_FOR_OUTPUT_UNQUOTED([ovn-appctl evpn/remote-vtep-list | sort], [0], [dnl
@@ -20075,8 +20084,12 @@ priority=100,reg14=0x80000002,metadata=0x$dp_key actions=learn(table=OFTABLE_GET
 ])
 
 # Simulate more remote VTEPs.
+# Wait for each new VTEP to get its binding before adding the next one,
+# to make the key assignment deterministic.
 check bridge fdb append 00:00:00:00:00:00 dev $VXLAN_NAME dst 169.0.0.20 static permanent
+OVS_WAIT_UNTIL([ovn-appctl evpn/vtep-binding-list | grep -q "169.0.0.20"])
 check bridge fdb append 00:00:00:00:00:01 dev $VXLAN_NAME dst 169.0.0.30 extern_learn
+OVS_WAIT_UNTIL([ovn-appctl evpn/vtep-binding-list | grep -q "169.0.0.30"])
 check bridge fdb append 00:00:00:00:00:10 dev $VXLAN_V6_NAME dst 169::30 extern_learn
 
 OVS_WAIT_FOR_OUTPUT_UNQUOTED([ovn-appctl evpn/remote-vtep-list | sort], [0], [dnl
