@@ -3025,9 +3025,102 @@ AS_BOX([Verifying the metrics are differentiated without any option set.])
 OVS_WAIT_UNTIL([m_as ovn-gw-1 ip netns exec frr-ns ip route | grep -q '172.16.10.2'])
 OVS_WAIT_UNTIL([m_as ovn-gw-2 ip netns exec frr-ns ip route | grep -q '172.16.10.2'])
 
-# Both chassis can ping the NAT IP
-OVS_WAIT_UNTIL([m_as ovn-gw-1 ip netns exec frr-ns ping -W 1 -c 1 172.16.10.2])
-OVS_WAIT_UNTIL([m_as ovn-gw-2 ip netns exec frr-ns ping -W 1 -c 1 172.16.10.2])
+# bgp_ha_standby_routes_diag NODE VRF_ID
+#
+# Dumps the datapath state behind the "frr-ns can ping the NAT IP" waits
+# below: cr port residency, NAT and host-route lflows, Advertised_Route
+# rows, fabric-side routes and neighbor state, the ovn-maintained vrf
+# routes, reply-leg ND (MAC_Binding), OVN's BFD view of the HA group, the
+# guest VM backing the NAT, conntrack state and a short capture on ext1
+# during one more ping attempt.  All of this only shows up in the log when
+# the test fails; passing tests only get a one-line summary.
+bgp_ha_standby_routes_diag() {
+    local node=$1 vrf_id=$2
+
+    echo "--- cr port residency (expect ovn-gw-1=$gw1_chassis ovn-gw-2=$gw2_chassis) ---"
+    m_central_as ovn-sbctl --bare --columns=logical_port,chassis,up \
+        find Port_Binding logical_port=cr-$lrp_guest_join || true
+
+    echo "--- 172.16.10.2 lflows on $lr_guest (DNAT/UNSNAT, chassis-gated) ---"
+    m_central_as ovn-sbctl lflow-list $lr_guest | grep 172.16.10.2 || \
+        echo "(no 172.16.10.2 lflows on $lr_guest)"
+    echo "--- 172.16.10.2 lflows on lr-ovn-gw-1-ext0 (host route + static arp-resolve) ---"
+    m_central_as ovn-sbctl lflow-list lr-ovn-gw-1-ext0 | grep 172.16.10.2 || \
+        echo "(no 172.16.10.2 lflows on lr-ovn-gw-1-ext0)"
+    echo "--- 172.16.10.2 lflows on lr-ovn-gw-2-ext0 ---"
+    m_central_as ovn-sbctl lflow-list lr-ovn-gw-2-ext0 | grep 172.16.10.2 || \
+        echo "(no 172.16.10.2 lflows on lr-ovn-gw-2-ext0)"
+
+    echo "--- Advertised_Route rows for 172.16.10.2 ---"
+    m_central_as ovn-sbctl list Advertised_Route | grep -B2 -A8 172.16.10.2 || true
+
+    echo "--- fabric side on $node: frr-ns routes and neighbors ---"
+    m_as $node ip netns exec frr-ns ip route || true
+    m_as $node ip netns exec frr-ns ip -6 neigh show || true
+
+    echo "--- ovn-maintained routes in vrf ovnvrf$vrf_id on $node ---"
+    m_as $node ip route show vrf ovnvrf$vrf_id || true
+
+    echo "--- reply-leg ND: MAC_Binding on lrp-$node-ext0 ---"
+    m_central_as ovn-sbctl --bare --columns=logical_port,ip,mac \
+        find MAC_Binding logical_port=lrp-$node-ext0 || true
+
+    echo "--- OVN's BFD view of the HA chassis group ---"
+    m_central_as ovn-sbctl list HA_Chassis || true
+    m_as ovn-gw-1 ovs-vsctl get interface $tunnel_gw1_to_gw2 \
+        bfd_status:state 2>/dev/null || echo "BFD gw-1 -> gw-2: no status"
+    m_as ovn-gw-2 ovs-vsctl get interface $tunnel_gw2_to_gw1 \
+        bfd_status:state 2>/dev/null || echo "BFD gw-2 -> gw-1: no status"
+
+    echo "--- ovn-controller status on $node ---"
+    m_as $node timeout 5 ovn-appctl -t ovn-controller debug/status || true
+
+    echo "--- guest VM backing the NAT (always on ovn-gw-1: 172.16.10.2 -> 192.168.10.10) ---"
+    m_as ovn-gw-1 ip netns exec ns-guest ip addr || true
+    m_as ovn-gw-1 ip netns exec ns-guest ip route || true
+    m_as ovn-gw-1 ovs-vsctl --bare --columns=name,ofport,error \
+        find Interface external_ids:iface-id=lsp-guest-ovn-gw-1-guest-vm || true
+    m_central_as ovn-sbctl --bare --columns=logical_port,chassis,up \
+        find Port_Binding logical_port=lsp-guest-ovn-gw-1-guest-vm || true
+    echo "--- guest VM -> 192.168.10.1 (guest leg without DNAT) ---"
+    m_as ovn-gw-1 ip netns exec ns-guest ping -c 1 -W 1 192.168.10.1 || true
+
+    echo "--- conntrack entries for the NAT IP ---"
+    m_as $node conntrack -L 2>/dev/null | grep -E '172.16.10.2|192.168.10.10' || \
+        echo "(no conntrack entries, or conntrack unavailable)"
+
+    echo "--- capture on ext1 during one more ping attempt ---"
+    m_as $node sh -c 'ip netns exec frr-ns sh -c "timeout 5 tcpdump -l -ni ext1 -c 40 icmp or icmp6 >/tmp/ha-standby-diag.txt 2>&1 & sleep 1; ping -W 1 -c 3 172.16.10.2 >/dev/null 2>&1; wait"; cat /tmp/ha-standby-diag.txt' || true
+}
+
+# Both chassis can ping the NAT IP.  These are the first datapath checks in
+# the test: everything before only proves the control plane.  The ping also
+# needs the cr port resident on ovn-gw-1, the DNAT flows on lr-guest, the
+# guest VM behind the NAT and NDP resolution on the fabric and join legs.
+# Same 30s/2s polling as OVS_WAIT_UNTIL; on failure dump the state above so
+# the flake can be classified from the log alone.
+echo "Waiting for ovn-gw-1 frr-ns to be able to ping 172.16.10.2..."
+i=0
+while ! m_as ovn-gw-1 ip netns exec frr-ns ping -W 1 -c 1 172.16.10.2 >/dev/null 2>&1; do
+    i=$((i+1))
+    if test $i -ge 15; then
+        echo "=== wait failed after 30 seconds: ovn-gw-1 frr-ns cannot ping 172.16.10.2 ==="
+        bgp_ha_standby_routes_diag ovn-gw-1 10
+        AT_FAIL_IF([:])
+    fi
+    sleep 2
+done
+echo "Waiting for ovn-gw-2 frr-ns to be able to ping 172.16.10.2..."
+i=0
+while ! m_as ovn-gw-2 ip netns exec frr-ns ping -W 1 -c 1 172.16.10.2 >/dev/null 2>&1; do
+    i=$((i+1))
+    if test $i -ge 15; then
+        echo "=== wait failed after 30 seconds: ovn-gw-2 frr-ns cannot ping 172.16.10.2 ==="
+        bgp_ha_standby_routes_diag ovn-gw-2 20
+        AT_FAIL_IF([:])
+    fi
+    sleep 2
+done
 
 # Both chassis advertise exactly one route each for the prefix.
 m_wait_row_count Advertised_Route 2 ip_prefix=172.16.10.2
