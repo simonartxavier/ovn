@@ -3779,6 +3779,26 @@ for chassis in $from_ch2_to_gw1 $from_ch2_to_gw2; do
     wait_bfd_up ovn-chassis-2 $chassis
 done
 
+start_host_garp_capture() {
+    gw=$1
+    port=$(host_ovs_vsctl --data=bare --no-heading --columns=name find interface \
+           external_ids:container_id=$gw external_ids:container_iface=eth2)
+    if [[ -z "$port" ]]; then
+        return
+    fi
+    name="ovn-gw${gw#ovn-gw-}_out"
+    tcpdump -l -nei "$port" -Q in arp >> ${name}.tcpdump 2>> ${name}.stderr &
+    pid=$!
+    on_exit "kill $pid 2>/dev/null"
+    OVS_WAIT_UNTIL([grep -q "listening" ${name}.stderr])
+}
+
+# Start the garp captures before cr-R1_outside is claimed, so that the
+# garps of that first claim are captured as well.
+start_host_garp_capture ovn-gw-1
+start_host_garp_capture ovn-gw-2
+start_host_garp_capture ovn-gw-3
+
 m_wait_row_count Port_Binding 1 logical_port=cr-R1_outside chassis=$gw1_chassis
 check multinode_nbctl --wait=hv sync
 
@@ -3824,12 +3844,27 @@ stop_sending_background_packets() {
 }
 
 # Garp sent by the router port R1_outside (f0:00:c0:a8:00:fe) claiming 192.168.0.254.
-garp_pattern="f0:00:c0:a8:00:fe > Broadcast, ethertype ARP (0x0806), length 42: Request who-has 192.168.0.254 tell 192.168.0.254, length 28"
+# Use \(Broadcast\|ff:ff:ff:ff:ff:ff\) as this depends of tcpdump version.
+garp_pattern="f0:00:c0:a8:00:fe > \(Broadcast\|ff:ff:ff:ff:ff:ff\), ethertype ARP (0x0806), length 42: Request who-has 192.168.0.254 tell 192.168.0.254, length 28"
 
 # Convert tcpdump timestamps (HH:MM:SS.<fraction of a second>), to msec since
 # midnight.
 ts_to_ms() {
     awk -F'[[:.]]' '{print $1*3600000 + $2*60000 + $3*1000 + substr($4, 1, 3)}'
+}
+
+# Print the difference (in msec) between the timestamp $1 and the
+# current time, handling midnight. The result is negative for a
+# timestamp in the past.
+ts_age_ms() {
+    now=$(date +%H:%M:%S.%03N | ts_to_ms)
+    d=$(($1 - now))
+    if [[ $d -gt $((12 * 3600 * 1000)) ]]; then
+        d=$((d - 24 * 3600 * 1000))
+    elif [[ $d -lt $((-12 * 3600 * 1000)) ]]; then
+        d=$((d + 24 * 3600 * 1000))
+    fi
+    echo $d
 }
 
 # Print the capture timestamp of the newest line of $file matching $pattern.
@@ -3867,10 +3902,9 @@ check_no_pkts_after() {
 }
 
 # Set the reference time to now. Used when no gw is expected to send garp.
-# The timestamp is produced by the date command of a container, so that
-# it shares the timezone of the tcpdump timestamps it is compared with.
 set_ref_now() {
-    ref=$(m_as ovn-chassis-1 date +%H:%M:%S | ts_to_ms)
+    ref=$(date +%H:%M:%S | ts_to_ms)
+    ref_time=$(date +%s)
 }
 
 # Print the icmp echo sequence numbers of the packets of $file matching
@@ -3914,22 +3948,24 @@ check_for_new_garps() {
     expecting_garp=$2
 
     if [[ "$expecting_garp" == "true" ]]; then
-        n_new_garps=$(grep -c "$garp_pattern" ${hv}_out.tcpdump)
+        n_new_garps=$(grep -c "$garp_pattern" "ovn-${hv}_out.tcpdump")
         echo "$(date +%H:%M:%S.%03N) Waiting/checking for garp from $hv - Starting with $n_new_garps"
         OVS_WAIT_UNTIL([
             n_garps=$n_new_garps
-            n_new_garps=$(grep -c "$garp_pattern" ${hv}_out.tcpdump)
+            n_new_garps=$(grep -c "$garp_pattern" "ovn-${hv}_out.tcpdump")
             echo "We saw $n_new_garps so far on ${hv}."
             test "$n_garps" -ne "$n_new_garps"
         ])
         # The gw claiming the leadership by sending a garp sets the reference
         # time: no other gw should send garp after that.
-        ref=$(last_pkt_ts ${hv}_out.tcpdump "$garp_pattern" | ts_to_ms)
+        ref=$(last_pkt_ts "ovn-${hv}_out.tcpdump" "$garp_pattern" | ts_to_ms)
+        ref_time=$(date +%s)
     else
         echo "$(date +%H:%M:%S.%03N) Checking no garp from ${hv} after $ref"
-        # Waiting a few seconds to get a chance to see unexpected garps.
-        sleep 3
-        AT_CHECK([check_no_pkts_after ${hv}_out.tcpdump "$garp_pattern" "$ref"])
+        # Wait for whatever is left of a 3 seconds detection window that
+        # must elapse after the reference time.
+        sleep $(( (d = ref_time + 3 - $(date +%s)) > 0 ? d : 0 ))
+        AT_CHECK([check_no_pkts_after "ovn-${hv}_out.tcpdump" "$garp_pattern" "$ref"])
     fi
 }
 
@@ -3956,10 +3992,13 @@ check_for_new_echo_pkts() {
         # seen on the gw that takes the traffic over.
         ref_req_seq=$(min_seq_above ${hv}.tcpdump "$req_pattern" "$base_req_seq")
         ref_rep_seq=$(min_seq_above ${hv}.tcpdump "$rep_pattern" "$base_rep_seq")
+        ref_time=$(date +%s)
     elif [[ "$expecting_pkts" == "false" ]]; then
         echo "$(date +%H:%M:%S.%03N) Checking no pkts from ${hv} after req seq $ref_req_seq and rep seq $ref_rep_seq"
-        # Waiting a few seconds to get a chance to see unexpected pkts.
-        sleep 3
+        # Wait for whatever is left of a 3 seconds detection window that
+        # must elapse after the reference sequence numbers were
+        # established.
+        sleep $(( (d = ref_time + 3 - $(date +%s)) > 0 ? d : 0 ))
         AT_CHECK([check_no_pkt_with_seq ${hv}.tcpdump "$req_pattern" "$ref_req_seq"])
         AT_CHECK([check_no_pkt_with_seq ${hv}.tcpdump "$rep_pattern" "$ref_rep_seq"])
     fi
@@ -4011,15 +4050,16 @@ add_port() {
 prepare() {
     send_background_packets
     # We make sure gw1 is leader since enough time that it generated all its garps.
-    echo "$(date +%H:%M:%S.%03N) Waiting all garps sent by gw1"
-    n_new_garps=$(cat gw1_out.tcpdump | grep -c "f0:00:c0:a8:00:fe > Broadcast, ethertype ARP (0x0806), length 42: Request who-has 192.168.0.254 tell 192.168.0.254, length 28")
     OVS_WAIT_UNTIL([
-        n_garps=$n_new_garps
-        echo "We saw $n_garps so far."
-        # Garp delay might be up to 8 seconds.
-        sleep 10
-        n_new_garps=$(cat gw1_out.tcpdump | grep -c "f0:00:c0:a8:00:fe > Broadcast, ethertype ARP (0x0806), length 42: Request who-has 192.168.0.254 tell 192.168.0.254, length 28")
-        test "$n_garps" -eq "$n_new_garps"
+        garp=$(last_pkt_ts ovn-gw1_out.tcpdump "$garp_pattern" | ts_to_ms)
+        if [[ -n "$garp" ]]; then
+            age=$(ts_age_ms "$garp")
+            echo "Newest garp captured $((0 - age)) ms ago"
+        else
+            age=0
+            echo "No garp captured yet"
+        fi
+        test "$age" -le $((-10 * 1000))
     ])
 
     # All packets should go through gw1, none through gw2 or gw3, and all through ch1.
@@ -4242,7 +4282,8 @@ check_migration_between_gw1_and_gw2_reboot_gw1() {
     add_port br-ovn-ext eth2
     add_port br-ovn eth1 $gw1_eth1_ip_mask
 
-    M_START_TCPDUMPS([ovn-gw-1], [-neei eth2], [gw1], [ovn-gw-1], [-neei eth2 -Q out], [gw1_out])
+    M_START_TCPDUMPS([ovn-gw-1], [-neei eth2], [gw1])
+    start_host_garp_capture ovn-gw-1
     check_loss_after_flap "gw1" $max_expected_loss1
 
     # gw1 died => gw2 should generate garps.
