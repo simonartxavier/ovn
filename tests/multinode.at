@@ -3817,28 +3817,119 @@ stop_sending_background_packets() {
         m_as ovn-chassis-1 echo "Stopping ping on ovn-chassis-1" && killall ping
     m_as ovn-chassis-3 ps -ef | grep -v grep | grep -q ping && \
         m_as ovn-chassis-3 echo "Stopping ping on ovn-chassis-3" && killall ping
+    # Give some time for the packets to get captured: killing tcpdump drops
+    # the packets still queued in its capture buffer.
+    sleep 2
     stop_tcpdump
+}
+
+# Garp sent by the router port R1_outside (f0:00:c0:a8:00:fe) claiming 192.168.0.254.
+garp_pattern="f0:00:c0:a8:00:fe > Broadcast, ethertype ARP (0x0806), length 42: Request who-has 192.168.0.254 tell 192.168.0.254, length 28"
+
+# Convert tcpdump timestamps (HH:MM:SS.<fraction of a second>), to msec since
+# midnight.
+ts_to_ms() {
+    awk -F'[[:.]]' '{print $1*3600000 + $2*60000 + $3*1000 + substr($4, 1, 3)}'
+}
+
+# Print the capture timestamp of the newest line of $file matching $pattern.
+last_pkt_ts() {
+    file=$1
+    pattern=$2
+    grep "$pattern" $file | tail -n1 | awk '{print $1}'
+}
+
+# Fail if the newest line of $file matching $pattern was captured after $ref,
+# used for the garp checks. Basing the check on the capture timestamp instead
+# of on when a line reaches the tcpdump output file makes it immune to the
+# buffering of the tcpdump/podman output.
+check_no_pkts_after() {
+    file=$1
+    pattern=$2
+    ref=$3
+    last=$(last_pkt_ts $file "$pattern" | ts_to_ms)
+    if [[ -z "$last" ]]; then
+        return 0
+    fi
+    d=$((last - ref))
+    if [[ $d -gt 0 ]]; then
+        if [[ $d -gt $((12 * 3600 * 1000)) ]]; then
+            # The newest garp was captured the day before, before the reference.
+            return 0
+        fi
+    elif [[ $d -ge $((-12 * 3600 * 1000)) ]]; then
+        # The newest garp was captured before the reference.
+        return 0
+    fi
+    echo "Lines matching the expected pattern in $file, reference time $ref ms since midnight:"
+    grep "$pattern" $file
+    return 1
+}
+
+# Set the reference time to now. Used when no gw is expected to send garp.
+# The timestamp is produced by the date command of a container, so that
+# it shares the timezone of the tcpdump timestamps it is compared with.
+set_ref_now() {
+    ref=$(m_as ovn-chassis-1 date +%H:%M:%S | ts_to_ms)
+}
+
+# Print the icmp echo sequence numbers of the packets of $file matching
+# $pattern, one per line.
+pkt_seqs() {
+    file=$1
+    pattern=$2
+    grep "$pattern" $file | \
+        sed -n 's/.*seq \([[0-9]]*\).*/\1/p'
+}
+
+# Highest icmp echo sequence number of the packets of $file matching
+# $pattern (0 if none).
+max_seq() {
+    pkt_seqs $1 "$2" | awk 'BEGIN {m = 0} {if ($1 + 0 > m) m = $1 + 0} END {print m}'
+}
+
+# Lowest icmp echo sequence number of the packets of $file matching
+# $pattern that is greater than the sequence number $3 (0 if none).
+min_seq_above() {
+    pkt_seqs $1 "$2" | awk -v b="$3" \
+        '$1 + 0 > b { if (m == 0 || $1 + 0 < m) m = $1 + 0 } END {print m + 0}'
+}
+
+# Fail if the highest icmp echo sequence number of the packets of $file
+# matching $pattern is greater than or equal to $ref_seq.
+check_no_pkt_with_seq() {
+    file=$1
+    pattern=$2
+    ref_seq=$3
+    if [[ $(max_seq $file "$pattern") -lt "$ref_seq" ]]; then
+        return 0
+    fi
+    echo "Lines matching the expected pattern in $file, reference sequence number $ref_seq:"
+    grep "$pattern" $file
+    return 1
 }
 
 check_for_new_garps() {
     hv=$1
     expecting_garp=$2
-    n_new_garps=$(cat ${hv}_out.tcpdump | grep -c "f0:00:c0:a8:00:fe > Broadcast, ethertype ARP (0x0806), length 42: Request who-has 192.168.0.254 tell 192.168.0.254, length 28")
 
     if [[ "$expecting_garp" == "true" ]]; then
+        n_new_garps=$(grep -c "$garp_pattern" ${hv}_out.tcpdump)
         echo "$(date +%H:%M:%S.%03N) Waiting/checking for garp from $hv - Starting with $n_new_garps"
         OVS_WAIT_UNTIL([
             n_garps=$n_new_garps
-            n_new_garps=$(cat ${hv}_out.tcpdump | grep -c "f0:00:c0:a8:00:fe > Broadcast, ethertype ARP (0x0806), length 42: Request who-has 192.168.0.254 tell 192.168.0.254, length 28")
+            n_new_garps=$(grep -c "$garp_pattern" ${hv}_out.tcpdump)
             echo "We saw $n_new_garps so far on ${hv}."
             test "$n_garps" -ne "$n_new_garps"
         ])
+        # The gw claiming the leadership by sending a garp sets the reference
+        # time: no other gw should send garp after that.
+        ref=$(last_pkt_ts ${hv}_out.tcpdump "$garp_pattern" | ts_to_ms)
     else
-        echo "$(date +%H:%M:%S.%03N) Checking no garp from ${hv}"
+        echo "$(date +%H:%M:%S.%03N) Checking no garp from ${hv} after $ref"
         # Waiting a few seconds to get a chance to see unexpected garps.
         sleep 3
-        n_garps=$(cat ${hv}_out.tcpdump | grep -c "f0:00:c0:a8:00:fe > Broadcast, ethertype ARP (0x0806), length 42: Request who-has 192.168.0.254 tell 192.168.0.254, length 28")
-        AT_CHECK([test "$n_garps" -eq "$n_new_garps"])
+        AT_CHECK([check_no_pkts_after ${hv}_out.tcpdump "$garp_pattern" "$ref"])
     fi
 }
 
@@ -3847,28 +3938,30 @@ check_for_new_echo_pkts() {
     mac_src=$2
     mac_dst=$3
     expecting_pkts=$4
-    n_new_echo_req=$(cat ${hv}.tcpdump | grep -c "$mac_src > $mac_dst, ethertype IPv4 (0x0800), length 98: 192.168.0.1 > 192.168.1.1: ICMP echo request")
-    n_new_echo_rep=$(cat ${hv}.tcpdump | grep -c "$mac_dst > $mac_src, ethertype IPv4 (0x0800), length 98: 192.168.1.1 > 192.168.0.1: ICMP echo reply")
+    req_pattern="$mac_src > $mac_dst, ethertype IPv4 (0x0800), length 98: 192.168.0.1 > 192.168.1.1: ICMP echo request, id [[0-9]]*, seq "
+    rep_pattern="$mac_dst > $mac_src, ethertype IPv4 (0x0800), length 98: 192.168.1.1 > 192.168.0.1: ICMP echo reply, id [[0-9]]*, seq "
 
     if [[ "$expecting_pkts" == "true" ]]; then
+        base_req_seq=$(max_seq ${hv}.tcpdump "$req_pattern")
+        base_rep_seq=$(max_seq ${hv}.tcpdump "$rep_pattern")
         echo "$(date +%H:%M:%S.%03N) Waiting/checking for echo pkts through ${hv}"
-        echo "Starting with $n_new_echo_req requests and $n_new_echo_rep replies so far on ${hv}."
+        echo "Starting with seq $base_req_seq (requests) and $base_rep_seq (replies) so far on ${hv}."
         OVS_WAIT_UNTIL([
-            n_echo_req=$n_new_echo_req
-            n_echo_rep=$n_new_echo_rep
-            n_new_echo_req=$(cat ${hv}.tcpdump | grep -c "$mac_src > $mac_dst, ethertype IPv4 (0x0800), length 98: 192.168.0.1 > 192.168.1.1: ICMP echo request")
-            n_new_echo_rep=$(cat ${hv}.tcpdump | grep -c "$mac_dst > $mac_src, ethertype IPv4 (0x0800), length 98: 192.168.1.1 > 192.168.0.1: ICMP echo reply")
-            echo "We saw $n_new_echo_req requests and $n_new_echo_rep replies so far on ${hv}."
-            test "$n_echo_req" -ne "$n_new_echo_req" && test "$n_echo_rep" -ne "$n_new_echo_rep"
+            n_req_seq=$(max_seq ${hv}.tcpdump "$req_pattern")
+            n_rep_seq=$(max_seq ${hv}.tcpdump "$rep_pattern")
+            echo "We saw seq $n_req_seq (requests) and $n_rep_seq (replies) so far on ${hv}."
+            test "$n_req_seq" -gt "$base_req_seq" && test "$n_rep_seq" -gt "$base_rep_seq"
         ])
+        # The references are the lowest new sequence numbers
+        # seen on the gw that takes the traffic over.
+        ref_req_seq=$(min_seq_above ${hv}.tcpdump "$req_pattern" "$base_req_seq")
+        ref_rep_seq=$(min_seq_above ${hv}.tcpdump "$rep_pattern" "$base_rep_seq")
     elif [[ "$expecting_pkts" == "false" ]]; then
-        echo "$(date +%H:%M:%S.%03N) Checking no pkts from ${hv}"
+        echo "$(date +%H:%M:%S.%03N) Checking no pkts from ${hv} after req seq $ref_req_seq and rep seq $ref_rep_seq"
         # Waiting a few seconds to get a chance to see unexpected pkts.
         sleep 3
-        n_echo_req=$(cat ${hv}.tcpdump | grep -c "$mac_src > $mac_dst, ethertype IPv4 (0x0800), length 98: 192.168.0.1 > 192.168.1.1: ICMP echo request")
-        n_echo_rep=$(cat ${hv}.tcpdump | grep -c "$mac_dst > $mac_src, ethertype IPv4 (0x0800), length 98: 192.168.1.1 > 192.168.0.1: ICMP echo reply")
-        echo "We saw $n_new_echo_req requests and $n_new_echo_rep replies on ${hv}."
-        AT_CHECK([test "$n_echo_req" -eq "$n_new_echo_req" && test "$n_echo_rep" -eq "$n_new_echo_rep"])
+        AT_CHECK([check_no_pkt_with_seq ${hv}.tcpdump "$req_pattern" "$ref_req_seq"])
+        AT_CHECK([check_no_pkt_with_seq ${hv}.tcpdump "$rep_pattern" "$ref_rep_seq"])
     fi
 }
 
@@ -3878,12 +3971,12 @@ dump_statistics() {
     n3=$(m_as ovn-gw-3 grep -c Changing /var/log/ovn/ovn-controller.log)
 
     # Read request and reply in one command to avoid having e.g. more replies than requests.
-    read -r ch1_req ch1_rep <<< $(awk '/ICMP echo request/{req++} /ICMP echo reply/{rep++} END {print req+0, rep+0}' ch1.tcpdump)
-    read -r ch2_req ch2_rep <<< $(awk '/ICMP echo request/{req++} /ICMP echo reply/{rep++} END {print req+0, rep+0}' ch2.tcpdump)
-    read -r ch3_req ch3_rep <<< $(awk '/ICMP echo request/{req++} /ICMP echo reply/{rep++} END {print req+0, rep+0}' ch3.tcpdump)
-    read -r gw1_req gw1_rep <<< $(awk '/ICMP echo request/{req++} /ICMP echo reply/{rep++} END {print req+0, rep+0}' gw1.tcpdump)
-    read -r gw2_req gw2_rep <<< $(awk '/ICMP echo request/{req++} /ICMP echo reply/{rep++} END {print req+0, rep+0}' gw2.tcpdump)
-    read -r gw3_req gw3_rep <<< $(awk '/ICMP echo request/{req++} /ICMP echo reply/{rep++} END {print req+0, rep+0}' gw3.tcpdump)
+    read -r ch1_req ch1_rep <<< $(grep -v genev ch1.tcpdump | awk '/ICMP echo request/{req++} /ICMP echo reply/{rep++} END {print req+0, rep+0}')
+    read -r ch2_req ch2_rep <<< $(grep -v genev ch2.tcpdump | awk '/ICMP echo request/{req++} /ICMP echo reply/{rep++} END {print req+0, rep+0}')
+    read -r ch3_req ch3_rep <<< $(grep -v genev ch3.tcpdump | awk '/ICMP echo request/{req++} /ICMP echo reply/{rep++} END {print req+0, rep+0}')
+    read -r gw1_req gw1_rep <<< $(grep -v genev gw1.tcpdump | awk '/ICMP echo request/{req++} /ICMP echo reply/{rep++} END {print req+0, rep+0}')
+    read -r gw2_req gw2_rep <<< $(grep -v genev gw2.tcpdump | awk '/ICMP echo request/{req++} /ICMP echo reply/{rep++} END {print req+0, rep+0}')
+    read -r gw3_req gw3_rep <<< $(grep -v genev gw3.tcpdump | awk '/ICMP echo request/{req++} /ICMP echo reply/{rep++} END {print req+0, rep+0}')
 
     echo "$n1 claims in gw1, $n2 in gw2 and $n3 on gw3" >&2
     echo "ch3_req=$ch3_req gw_req=($gw1_req + $gw2_req +$gw3_req) ch1_req=$ch1_req ch1_rep=$ch1_rep gw_rep=($gw1_rep + $gw2_rep + $gw3_rep) ch3_rep=$ch3_rep ch2=($ch2_req+$ch2_rep)" >&2
@@ -3973,24 +4066,42 @@ final_check()
 
     # Wait a little more to get packets while network is restored
     sleep 2
+    # Stop the ping and the captures before counting: a request whose
+    # reply is still in flight would be counted as lost.
+    stop_sending_background_packets
     echo "$(date +%H:%M:%S.%03N) Statistics after network restored (after $action)"
     new_lost=$(dump_statistics)
     echo "===> $((new_lost - lost)) packets lost during network restoration"
     AT_CHECK([test "$((new_lost - lost))" -le "$max_expected_loss_after_restoration"])
-    stop_sending_background_packets
 }
 
 check_garps()
 {
-    check_for_new_garps gw1 "$1"
-    check_for_new_garps gw2 "$2"
+    # Handle first the gw expected to send garps so that it sets the
+    # reference time, then the gw expected not to send garps.
+    if [[ "$1" == "true" ]]; then
+        check_for_new_garps gw1 "$1"
+        check_for_new_garps gw2 "$2"
+    else
+        [[ "$2" == "true" ]] || set_ref_now
+        check_for_new_garps gw2 "$2"
+        check_for_new_garps gw1 "$1"
+    fi
     check_for_new_garps gw3 "$3"
 }
 
 check_packets()
 {
-    check_for_new_echo_pkts gw1 00:00:c0:a8:00:01 f0:00:c0:a8:00:fe "$1"
-    check_for_new_echo_pkts gw2 00:00:c0:a8:00:01 f0:00:c0:a8:00:fe "$2"
+    # Handle first the gw expected to forward packets so that it sets the
+    # reference sequence numbers, then the gw expected not to forward
+    # packets, and finally the destination chassis.
+    if [[ "$1" == "true" ]]; then
+        check_for_new_echo_pkts gw1 00:00:c0:a8:00:01 f0:00:c0:a8:00:fe "$1"
+        check_for_new_echo_pkts gw2 00:00:c0:a8:00:01 f0:00:c0:a8:00:fe "$2"
+    else
+        check_for_new_echo_pkts gw2 00:00:c0:a8:00:01 f0:00:c0:a8:00:fe "$2"
+        check_for_new_echo_pkts gw1 00:00:c0:a8:00:01 f0:00:c0:a8:00:fe "$1"
+    fi
     check_for_new_echo_pkts gw3 00:00:c0:a8:00:01 f0:00:c0:a8:00:fe "$3"
     check_for_new_echo_pkts ch1 f0:00:c0:a8:01:fe f0:00:c0:a8:01:01 "$4"
 }
@@ -4243,6 +4354,14 @@ M_NS_CHECK_EXEC([ovn-chassis-1], [hv1-vif1], [ping -c3 -q -i 0.1 192.168.0.1 | F
 [0], [dnl
 3 packets transmitted, 3 received, 0% packet loss, time 0ms
 ])
+
+# Wait for the packets to be captured before stopping tcpdump: tcpdump may
+# still have them queued in its capture buffer, where killing tcpdump drops
+# them.
+OVS_WAIT_UNTIL([
+    test "$(grep -v genev gw1.tcpdump | grep -c 'ICMP echo')" -ge 6
+])
+
 stop_tcpdump
 
 # It should have gone through gw1 and not gw2
