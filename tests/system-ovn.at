@@ -13498,9 +13498,10 @@ import time
 port = int(sys.argv[[1]])
 
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-sock.sendto(b"hello\n", ("43.43.43.43", port))
+sock.connect(("43.43.43.43", port))
+sock.send(b"hello\n")
 time.sleep(0.3)
-sock.sendto(b"bye\n", ("43.43.43.43", port))
+sock.send(b"bye\n")
 sock.close()
 ])
 
